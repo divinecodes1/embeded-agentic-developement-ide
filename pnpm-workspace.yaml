@@ -3,3 +3,5 @@ packages:
   - "mcp-servers/*"
   - "orchestrator"
   - "eval"
+allowBuilds:
+  esbuild: true

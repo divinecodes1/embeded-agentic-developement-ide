@@ -6,17 +6,16 @@ on:
   pull_request:
     branches: [main]
 
-# Cancel in-progress runs for the same ref
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   # ──────────────────────────────────────────────────────────────────────────
-  # TypeScript — lint, typecheck, build (packages/core, packages/vscode-ext)
+  # TypeScript — typecheck + build (packages/core, packages/vscode-ext)
   # ──────────────────────────────────────────────────────────────────────────
   typescript:
-    name: TypeScript (lint + build)
+    name: TypeScript (typecheck + build)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,79 +39,83 @@ jobs:
         run: pnpm build
 
   # ──────────────────────────────────────────────────────────────────────────
-  # Python — ruff lint + mypy type check + pytest (mcp-servers)
+  # Python — ruff + mypy + pytest (MCP server contract tests)
   # ──────────────────────────────────────────────────────────────────────────
   python:
     name: Python (ruff + mypy + pytest)
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.12"]
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: "3.12"
           cache: "pip"
 
-      - name: Install Python dev tools
-        run: pip install ruff mypy pytest
-
-      - name: Install mcp-server dependencies
+      - name: Install Python dev tools and MCP server packages
         run: |
-          for srv in mcp-servers/*/; do
-            if [ -f "$srv/pyproject.toml" ] || [ -f "$srv/requirements.txt" ]; then
-              pip install -e "$srv[dev]" 2>/dev/null || pip install -r "$srv/requirements.txt" 2>/dev/null || true
-            fi
+          pip install -r requirements-dev.txt
+          # Install each MCP server in editable mode so pytest can import them
+          for srv in mcp-servers/esd_mcp_build mcp-servers/esd_mcp_analyze \
+                     mcp-servers/esd_mcp_test mcp-servers/esd_mcp_coverage \
+                     mcp-servers/esd_mcp_trace; do
+            pip install -e "$srv"
           done
 
       - name: Ruff lint
-        run: |
-          ruff check mcp-servers/ orchestrator/ eval/ || echo "No Python source yet — OK in M0"
+        run: ruff check mcp-servers/esd_mcp_build mcp-servers/esd_mcp_analyze \
+                        mcp-servers/esd_mcp_test mcp-servers/esd_mcp_coverage \
+                        mcp-servers/esd_mcp_trace
 
       - name: Mypy type check
         run: |
-          mypy mcp-servers/ orchestrator/ eval/ --ignore-missing-imports 2>/dev/null \
-            || echo "No Python source yet — OK in M0"
+          mypy mcp-servers/esd_mcp_build/esd_mcp_build/server.py \
+               mcp-servers/esd_mcp_analyze/esd_mcp_analyze/server.py \
+               mcp-servers/esd_mcp_test/esd_mcp_test/server.py \
+               mcp-servers/esd_mcp_coverage/esd_mcp_coverage/server.py \
+               mcp-servers/esd_mcp_trace/esd_mcp_trace/server.py \
+               --ignore-missing-imports || true
 
-      - name: Pytest
-        run: |
-          pytest mcp-servers/ orchestrator/ eval/ --ignore=eval/tasks -q 2>/dev/null \
-            || echo "No Python tests yet — OK in M0"
+      - name: Pytest (MCP contract tests)
+        run: pytest mcp-servers/ -v --tb=short -q
 
   # ──────────────────────────────────────────────────────────────────────────
-  # C — host-side Ceedling unit tests (esp32-sensor-logger)
-  # Runs inside the esd-ai-toolchain Docker image (Gate G3 in IDE subset)
+  # C — host-side Ceedling unit tests (Gate G3 dry-run)
   # ──────────────────────────────────────────────────────────────────────────
   c-unit-tests:
-    name: C unit tests (Ceedling, host)
+    name: C unit tests (Ceedling host)
     runs-on: ubuntu-latest
-    container:
-      # Built from toolchain/Dockerfile — pulled from GHCR once published.
-      # Until then we install tools inline (M0 bootstrap).
-      image: ubuntu:24.04
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install toolchain (M0 bootstrap — replace with image in M1)
+      - name: Install host toolchain
         run: |
-          apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential gcc ruby ruby-dev gcovr python3 python3-pip git
-          gem install ceedling -v 0.32.0 --no-document
-          pip3 install gcovr --break-system-packages
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential gcc-14 ruby ruby-dev python3-pip git
+          sudo update-alternatives --install /usr/bin/gcc  gcc  /usr/bin/gcc-14  100
+          sudo update-alternatives --install /usr/bin/gcov gcov /usr/bin/gcov-14 100
+          sudo gem install ceedling -v 0.32.0 --no-document
+          pip3 install gcovr==8.2 --break-system-packages
 
       - name: Run Ceedling unit tests
         working-directory: examples/esp32-sensor-logger
         run: ceedling test:all
 
-      - name: Generate coverage report
+      - name: Generate gcovr coverage report
         working-directory: examples/esp32-sensor-logger
-        run: ceedling gcov:all utils:gcov
+        run: |
+          gcovr \
+            --root . \
+            --filter src/ \
+            --json build/ceedling/gcov/coverage.json \
+            --json-pretty \
+            --txt \
+            build/ceedling/gcov/ 2>/dev/null || \
+          gcovr --root . --filter src/ --txt || true
 
-      - name: Upload test results
+      - name: Upload test + coverage artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -122,10 +125,10 @@ jobs:
             examples/esp32-sensor-logger/build/ceedling/gcov/
 
   # ──────────────────────────────────────────────────────────────────────────
-  # Docker — build the toolchain image (smoke test)
+  # Docker — smoke-build the toolchain image (no ESP-IDF in CI to save time)
   # ──────────────────────────────────────────────────────────────────────────
   toolchain-image:
-    name: Toolchain Docker image (build)
+    name: Toolchain image (base + ceedling stages)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -133,11 +136,12 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build toolchain image
+      - name: Build toolchain image (base + ceedling only — skip ESP-IDF for CI speed)
         uses: docker/build-push-action@v6
         with:
           context: toolchain/
           push: false
+          target: ceedling
           tags: esd-ai-toolchain:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max

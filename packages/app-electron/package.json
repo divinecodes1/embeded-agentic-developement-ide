@@ -1,0 +1,12 @@
+{
+  "name": "@esd-ai/app-electron",
+  "version": "0.1.0",
+  "description": "ESD AI Desktop — Theia + Electron installer target",
+  "scripts": {
+    "build": "echo \"Electron app build — active from M5\"",
+    "typecheck": "echo \"No TS source yet\"",
+    "test": "echo \"No tests yet\""
+  },
+  "license": "Apache-2.0",
+  "private": true
+}

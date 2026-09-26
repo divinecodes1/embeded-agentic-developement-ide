@@ -1,11 +1,14 @@
 # esd-ai-toolchain — deterministic toolchain image for ESD AI verification gates
 #
-# Stage 1: base — Ubuntu 24.04 LTS with core build tools
-# Stage 2: ceedling — adds Ruby + Ceedling + gcovr
-# Stage 3: final — combined image (ESP-IDF added in Sprint 2)
+# Stage 1: base    — Ubuntu 24.04 + core build tools + Python tools
+# Stage 2: ceedling — adds Ruby + Ceedling 0.32 + gcovr
+# Stage 3: esp-idf — adds ESP-IDF v5.3 (minimal install, idf.py only)
+# Stage 4: final   — combined; ARM cross-compiler
 #
 # Build: docker build -t esd-ai-toolchain:latest toolchain/
 # Run:   docker run --rm -v $PWD:/workspace esd-ai-toolchain:latest <command>
+
+ARG IDF_VERSION=v5.3.2
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stage 1: base tools
@@ -15,11 +18,8 @@ FROM ubuntu:24.04 AS base
 ENV DEBIAN_FRONTEND=noninteractive
 ENV TZ=UTC
 
-# Core build tools + C/C++ toolchain
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
-    gcc \
-    g++ \
     gcc-14 \
     g++-14 \
     clang \
@@ -34,27 +34,24 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 \
     python3-pip \
     python3-venv \
-    # cppcheck for MISRA analysis
     cppcheck \
-    # gcov is part of gcc
-    # lcov for coverage reports
     lcov \
-    # for valgrind host-side testing
     valgrind \
     && rm -rf /var/lib/apt/lists/*
 
-# Use GCC-14 by default (supports -fcondition-coverage for MC/DC)
-RUN update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-14 100 \
-    && update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-14 100
+# GCC-14 as default (supports -fcondition-coverage for MC/DC)
+RUN update-alternatives --install /usr/bin/gcc  gcc  /usr/bin/gcc-14  100 \
+ && update-alternatives --install /usr/bin/g++  g++  /usr/bin/g++-14  100 \
+ && update-alternatives --install /usr/bin/gcov gcov /usr/bin/gcov-14 100
 
-# Python tools: gcovr, pytest
 RUN python3 -m pip install --no-cache-dir --break-system-packages \
     gcovr==8.2 \
     pytest==8.3.0 \
+    pytest-asyncio==0.24.0 \
     pytest-subprocess==1.5.0
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Stage 2: Ceedling (Unity + CMock unit test framework for C)
+# Stage 2: Ceedling (Unity + CMock)
 # ─────────────────────────────────────────────────────────────────────────────
 FROM base AS ceedling
 
@@ -63,46 +60,77 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ruby-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Pin Ceedling version for reproducibility
 RUN gem install ceedling -v 0.32.0 --no-document
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Stage 3: final image
+# Stage 3: ESP-IDF v5.3 (minimal install — no examples, no docs)
 # ─────────────────────────────────────────────────────────────────────────────
-FROM ceedling AS final
+FROM ceedling AS esp-idf
 
-# Add ARM cross-compiler (for Cortex-M target boards — target board TBD per D3)
+ARG IDF_VERSION
+
+# ESP-IDF system prerequisites
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    flex \
+    bison \
+    gperf \
+    libffi-dev \
+    libssl-dev \
+    dfu-util \
+    libusb-1.0-0 \
+    python3-serial \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV IDF_PATH=/opt/esp/idf
+ENV IDF_TOOLS_PATH=/opt/esp/tools
+
+# Clone ESP-IDF (shallow, tag only)
+RUN git clone --depth 1 --branch ${IDF_VERSION} \
+    --recurse-submodules --shallow-submodules \
+    https://github.com/espressif/esp-idf.git ${IDF_PATH}
+
+# Install ESP-IDF tools for ESP32-S3 target only (keeps image lean)
+RUN ${IDF_PATH}/install.sh esp32s3
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Stage 4: final image
+# ─────────────────────────────────────────────────────────────────────────────
+FROM esp-idf AS final
+
+# ARM Cortex-M cross-compiler (target board TBD per decision D3)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc-arm-none-eabi \
     binutils-arm-none-eabi \
     && rm -rf /var/lib/apt/lists/*
 
-# Set up a non-root user for security
+# Non-root user
 RUN groupadd -r esd && useradd -r -g esd -m -s /bin/bash esd
 
-# Workspace mount point
+# Give esd user access to ESP-IDF tools
+RUN chown -R esd:esd /opt/esp
+
 WORKDIR /workspace
-
-# Path jail: only /workspace is writable; /tmp for build artifacts
 VOLUME ["/workspace"]
-
-# Default user
 USER esd
 
-# Verify key tools are present and print versions
-RUN gcc --version && \
-    clang-tidy --version && \
-    cmake --version && \
+# Source ESP-IDF in the default shell
+RUN echo ". ${IDF_PATH}/export.sh > /dev/null 2>&1 || true" >> /home/esd/.bashrc
+
+# Smoke-test: print key tool versions
+RUN gcc --version | head -1 && \
+    clang-tidy --version | head -1 && \
+    cmake --version | head -1 && \
     ninja --version && \
     cppcheck --version && \
     gcovr --version && \
     ceedling version && \
-    python3 --version
+    python3 --version && \
+    arm-none-eabi-gcc --version | head -1
 
 LABEL org.opencontainers.image.title="esd-ai-toolchain"
-LABEL org.opencontainers.image.description="Deterministic toolchain for ESD AI verification gates"
+LABEL org.opencontainers.image.description="Deterministic toolchain for ESD AI: GCC-14, clang-tidy, cppcheck, Ceedling, gcovr, ESP-IDF, arm-none-eabi"
 LABEL org.opencontainers.image.source="https://github.com/your-org/esd-ai"
 LABEL org.opencontainers.image.licenses="Apache-2.0"
 
-# Default: print help
-CMD ["bash", "-c", "echo 'esd-ai-toolchain ready. Available: gcc, clang-tidy, cmake, ninja, cppcheck, ceedling, gcovr, pytest'"]
+CMD ["bash", "-c", "echo 'esd-ai-toolchain ready'; gcc --version | head -1; ceedling version"]

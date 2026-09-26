@@ -13,10 +13,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "mypy", "ruff"]
+dev = ["pytest>=8.0", "mypy>=1.0", "ruff>=0.8"]
 
 [project.scripts]
 esd-mcp-build = "esd_mcp_build.server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["esd_mcp_build"]
 
 [tool.ruff]
 line-length = 100

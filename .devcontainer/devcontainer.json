@@ -1,0 +1,50 @@
+{
+  "name": "ESD AI Development Container",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "24" },
+    "ghcr.io/devcontainers/features/python:1": { "version": "3.12" },
+    "ghcr.io/devcontainers/features/ruby:1": { "version": "latest" },
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+
+  "postCreateCommand": {
+    "pnpm-install": "npm install -g pnpm && pnpm install",
+    "python-tools": "pip install -r requirements-dev.txt && pip install -e mcp-servers/esd_mcp_build -e mcp-servers/esd_mcp_analyze -e mcp-servers/esd_mcp_test -e mcp-servers/esd_mcp_coverage -e mcp-servers/esd_mcp_trace",
+    "host-toolchain": "sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends gcc-14 clang clang-tidy cmake ninja-build cppcheck lcov gcc-arm-none-eabi binutils-arm-none-eabi && sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-14 100 && sudo update-alternatives --install /usr/bin/gcov gcov /usr/bin/gcov-14 100 && sudo gem install ceedling -v 0.32.0 --no-document && pip install gcovr==8.2 --break-system-packages"
+  },
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.cpptools",
+        "ms-vscode.cmake-tools",
+        "ms-python.python",
+        "ms-python.mypy-type-checker",
+        "charliermarsh.ruff",
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "GitHub.copilot",
+        "GitHub.copilot-chat",
+        "twxs.cmake",
+        "cschlosser.doxdocgen",
+        "bbenoist.doxygen",
+        "jeff-hykin.better-cpp-syntax"
+      ],
+      "settings": {
+        "editor.formatOnSave": true,
+        "editor.defaultFormatter": "esbenp.prettier-vscode",
+        "[c]": { "editor.defaultFormatter": "ms-vscode.cpptools" },
+        "[python]": { "editor.defaultFormatter": "charliermarsh.ruff" },
+        "python.defaultInterpreterPath": "/usr/local/bin/python3",
+        "cmake.configureOnOpen": false,
+        "C_Cpp.default.compilerPath": "/usr/bin/gcc-14",
+        "C_Cpp.default.cStandard": "c11"
+      }
+    }
+  },
+
+  "forwardPorts": [],
+  "remoteUser": "vscode"
+}

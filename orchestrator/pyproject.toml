@@ -1,0 +1,23 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "esd-orchestrator"
+version = "0.1.0"
+description = "ESD AI LangGraph orchestration flows (batch/CI) — active from M3"
+requires-python = ">=3.12"
+dependencies = [
+    "langgraph>=0.2.0",
+    "pydantic>=2.0.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "mypy>=1.0", "ruff>=0.8"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["orchestrator"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

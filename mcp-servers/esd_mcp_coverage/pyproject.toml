@@ -5,9 +5,26 @@ build-backend = "hatchling.build"
 [project]
 name = "esd-mcp-coverage"
 version = "0.1.0"
-description = "ESD AI MCP server — coverage (gcovr: line, branch, MC/DC → JSON)"
+description = "ESD AI MCP server — coverage (gcovr: line, branch, MC/DC -> JSON)"
 requires-python = ">=3.12"
-dependencies = ["mcp>=1.0.0", "pydantic>=2.0.0"]
+dependencies = [
+    "mcp>=1.0.0",
+    "pydantic>=2.0.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "mypy>=1.0", "ruff>=0.8"]
 
 [project.scripts]
 esd-mcp-coverage = "esd_mcp_coverage.server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["esd_mcp_coverage"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.mypy]
+strict = true
+python_version = "3.12"

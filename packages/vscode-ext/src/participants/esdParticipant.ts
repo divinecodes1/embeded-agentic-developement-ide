@@ -130,7 +130,7 @@ export class EsdChatParticipant {
           "across the ASPICE V-model (SWE.1–SWE.6).\n\n"
       );
       stream.markdown("### Available commands\n\n");
-      for (const [id, agent] of Object.entries(AGENT_DEFINITIONS)) {
+      for (const [, agent] of Object.entries(AGENT_DEFINITIONS)) {
         const milestone = COMMAND_MILESTONE[agent.command.slice(1) as EsdCommand];
         const status = milestone === "M0" ? "✅ active" : `🔜 active in ${milestone}`;
         stream.markdown(`- \`${agent.command}\` — **${agent.displayName}** (${agent.phase}) — ${status}\n`);

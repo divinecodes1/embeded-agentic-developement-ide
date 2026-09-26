@@ -1,0 +1,22 @@
+{
+  "name": "@esd-ai/theia",
+  "version": "0.1.0",
+  "description": "ESD AI Theia extension — agent registrations + product branding",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "clean": "rimraf dist",
+    "typecheck": "tsc --noEmit",
+    "test": "echo \"No tests yet — coming in M2\""
+  },
+  "dependencies": {
+    "@esd-ai/core": "workspace:*"
+  },
+  "devDependencies": {
+    "rimraf": "^6.0.0",
+    "typescript": "^5.8.0"
+  },
+  "license": "Apache-2.0",
+  "private": true
+}

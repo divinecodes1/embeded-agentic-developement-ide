@@ -1,0 +1,12 @@
+{
+  "name": "@esd-ai/app-browser",
+  "version": "0.1.0",
+  "description": "ESD AI Web — Theia browser target, container image, Helm hooks",
+  "scripts": {
+    "build": "echo \"Browser app build — active from M2\"",
+    "typecheck": "echo \"No TS source yet\"",
+    "test": "echo \"No tests yet\""
+  },
+  "license": "Apache-2.0",
+  "private": true
+}
