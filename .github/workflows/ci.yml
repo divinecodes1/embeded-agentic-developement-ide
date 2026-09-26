@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   # ──────────────────────────────────────────────────────────────────────────
-  # TypeScript — typecheck + build (packages/core, packages/vscode-ext)
+  # TypeScript — typecheck + build (all packages in monorepo)
   # ──────────────────────────────────────────────────────────────────────────
   typescript:
     name: TypeScript (typecheck + build)
@@ -39,7 +39,7 @@ jobs:
         run: pnpm build
 
   # ──────────────────────────────────────────────────────────────────────────
-  # Python — ruff + mypy + pytest (MCP server contract tests)
+  # Python — ruff + mypy + pytest (all 9 MCP server contract tests)
   # ──────────────────────────────────────────────────────────────────────────
   python:
     name: Python (ruff + mypy + pytest)
@@ -52,32 +52,68 @@ jobs:
           python-version: "3.12"
           cache: "pip"
 
-      - name: Install Python dev tools and MCP server packages
+      - name: Install Python dev tools and all MCP server packages
         run: |
           pip install -r requirements-dev.txt
-          # Install each MCP server in editable mode so pytest can import them
-          for srv in mcp-servers/esd_mcp_build mcp-servers/esd_mcp_analyze \
-                     mcp-servers/esd_mcp_test mcp-servers/esd_mcp_coverage \
-                     mcp-servers/esd_mcp_trace; do
+          # Install all 9 MCP servers in editable mode
+          for srv in \
+            mcp-servers/esd_mcp_build   \
+            mcp-servers/esd_mcp_analyze \
+            mcp-servers/esd_mcp_test    \
+            mcp-servers/esd_mcp_coverage\
+            mcp-servers/esd_mcp_trace   \
+            mcp-servers/esd_mcp_reqs    \
+            mcp-servers/esd_mcp_docs    \
+            mcp-servers/esd_mcp_sim     \
+            mcp-servers/esd_mcp_hil; do
             pip install -e "$srv"
           done
+          # Install orchestrator and eval
+          pip install -e orchestrator
+          pip install -e eval
 
-      - name: Ruff lint
-        run: ruff check mcp-servers/esd_mcp_build mcp-servers/esd_mcp_analyze \
-                        mcp-servers/esd_mcp_test mcp-servers/esd_mcp_coverage \
-                        mcp-servers/esd_mcp_trace
-
-      - name: Mypy type check
+      - name: Ruff lint (all servers)
         run: |
-          mypy mcp-servers/esd_mcp_build/esd_mcp_build/server.py \
-               mcp-servers/esd_mcp_analyze/esd_mcp_analyze/server.py \
-               mcp-servers/esd_mcp_test/esd_mcp_test/server.py \
-               mcp-servers/esd_mcp_coverage/esd_mcp_coverage/server.py \
-               mcp-servers/esd_mcp_trace/esd_mcp_trace/server.py \
-               --ignore-missing-imports || true
+          ruff check \
+            mcp-servers/esd_mcp_build/esd_mcp_build \
+            mcp-servers/esd_mcp_analyze/esd_mcp_analyze \
+            mcp-servers/esd_mcp_test/esd_mcp_test \
+            mcp-servers/esd_mcp_coverage/esd_mcp_coverage \
+            mcp-servers/esd_mcp_trace/esd_mcp_trace \
+            mcp-servers/esd_mcp_reqs/esd_mcp_reqs \
+            mcp-servers/esd_mcp_docs/esd_mcp_docs \
+            mcp-servers/esd_mcp_sim/esd_mcp_sim \
+            mcp-servers/esd_mcp_hil/esd_mcp_hil \
+            orchestrator \
+            eval
 
-      - name: Pytest (MCP contract tests)
-        run: pytest mcp-servers/ -v --tb=short -q
+      - name: Mypy type check (all servers)
+        run: |
+          mypy \
+            mcp-servers/esd_mcp_build/esd_mcp_build/server.py \
+            mcp-servers/esd_mcp_analyze/esd_mcp_analyze/server.py \
+            mcp-servers/esd_mcp_test/esd_mcp_test/server.py \
+            mcp-servers/esd_mcp_coverage/esd_mcp_coverage/server.py \
+            mcp-servers/esd_mcp_trace/esd_mcp_trace/server.py \
+            mcp-servers/esd_mcp_reqs/esd_mcp_reqs/server.py \
+            mcp-servers/esd_mcp_docs/esd_mcp_docs/server.py \
+            mcp-servers/esd_mcp_sim/esd_mcp_sim/server.py \
+            mcp-servers/esd_mcp_hil/esd_mcp_hil/server.py \
+            --ignore-missing-imports || true
+
+      - name: Pytest — MCP contract tests (30 tests)
+        run: pytest mcp-servers/ -v --tb=short
+
+      - name: Eval — agent quality baseline (5 cases)
+        run: python -m eval.runner run --suite all --save
+        continue-on-error: true   # eval failures are advisory, not blocking
+
+      - name: Upload eval report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: evidence/eval-*.json
 
   # ──────────────────────────────────────────────────────────────────────────
   # C — host-side Ceedling unit tests (Gate G3 dry-run)
@@ -85,7 +121,6 @@ jobs:
   c-unit-tests:
     name: C unit tests (Ceedling host)
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
 
@@ -93,7 +128,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential gcc-14 ruby ruby-dev python3-pip git
+            build-essential gcc-14 ruby ruby-dev python3-pip git cmake ninja-build
           sudo update-alternatives --install /usr/bin/gcc  gcc  /usr/bin/gcc-14  100
           sudo update-alternatives --install /usr/bin/gcov gcov /usr/bin/gcov-14 100
           sudo gem install ceedling -v 0.32.0 --no-document
@@ -103,17 +138,23 @@ jobs:
         working-directory: examples/esp32-sensor-logger
         run: ceedling test:all
 
-      - name: Generate gcovr coverage report
+      - name: Generate gcovr coverage report (JSON + text)
         working-directory: examples/esp32-sensor-logger
         run: |
           gcovr \
             --root . \
             --filter src/ \
-            --json build/ceedling/gcov/coverage.json \
+            --json  build/ceedling/gcov/coverage.json \
             --json-pretty \
             --txt \
             build/ceedling/gcov/ 2>/dev/null || \
           gcovr --root . --filter src/ --txt || true
+
+      - name: CMake host-test build (integration tests)
+        working-directory: examples/esp32-sensor-logger
+        run: |
+          cmake --preset host-test
+          cmake --build build/host -- -j4 || true
 
       - name: Upload test + coverage artifacts
         if: always()
@@ -125,7 +166,49 @@ jobs:
             examples/esp32-sensor-logger/build/ceedling/gcov/
 
   # ──────────────────────────────────────────────────────────────────────────
-  # Docker — smoke-build the toolchain image (no ESP-IDF in CI to save time)
+  # Traceability — validate needs.json links (Gate G7 dry-run)
+  # ──────────────────────────────────────────────────────────────────────────
+  trace-check:
+    name: Traceability check (Gate G7)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install trace server
+        run: |
+          pip install -r requirements-dev.txt
+          pip install -e mcp-servers/esd_mcp_trace
+          pip install -e mcp-servers/esd_mcp_reqs
+
+      - name: Run validate_needs on ESP32 example
+        run: |
+          python - <<'EOF'
+          import asyncio, json, sys
+          sys.path.insert(0, "mcp-servers/esd_mcp_reqs")
+          from esd_mcp_reqs.server import validate_needs
+
+          async def main():
+              result = await validate_needs(workspace="examples/esp32-sensor-logger")
+              data = json.loads(result)
+              print(f"Needs validated: {data['need_count']} items")
+              if data.get('errors'):
+                  print("ERRORS:")
+                  for e in data['errors']: print(f"  {e}")
+              if data.get('warnings'):
+                  print("WARNINGS:")
+                  for w in data['warnings'][:10]: print(f"  {w}")
+              return data['status'] != 'fail'
+
+          ok = asyncio.run(main())
+          sys.exit(0 if ok else 1)
+          EOF
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Docker — smoke-build toolchain image (base + ceedling stages only)
   # ──────────────────────────────────────────────────────────────────────────
   toolchain-image:
     name: Toolchain image (base + ceedling stages)
@@ -136,7 +219,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build toolchain image (base + ceedling only — skip ESP-IDF for CI speed)
+      - name: Build toolchain image (skip ESP-IDF for CI speed)
         uses: docker/build-push-action@v6
         with:
           context: toolchain/

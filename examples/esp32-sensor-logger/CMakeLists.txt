@@ -28,4 +28,8 @@ if(HOST_TEST)
   target_include_directories(sensor_logger_host
     PUBLIC src/hal/include src/packet src/validation src/ringbuf
   )
+
+  # Integration tests (native host simulation, no ESP-IDF)
+  enable_testing()
+  add_subdirectory(tests/integration)
 endif()

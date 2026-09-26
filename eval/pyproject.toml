@@ -1,0 +1,25 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "esd-eval"
+version = "0.1.0"
+description = "ESD AI agent quality evaluation framework"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.0.0",
+]
+
+[project.scripts]
+esd-eval = "eval.runner:_cli"
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "mypy>=1.0", "ruff>=0.8"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["eval"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

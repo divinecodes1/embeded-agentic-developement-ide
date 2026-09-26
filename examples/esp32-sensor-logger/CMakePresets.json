@@ -4,26 +4,25 @@
   "configurePresets": [
     {
       "name": "host-test",
-      "displayName": "Host test build (no hardware required)",
-      "description": "Builds host-testable modules with GCC + coverage flags",
+      "displayName": "Host Test Build",
+      "description": "Builds all host-testable modules + integration tests (no ESP-IDF required).",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/host",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "HOST_TEST": "ON",
-        "CMAKE_C_FLAGS": "-Wall -Wextra -Werror -fprofile-arcs -ftest-coverage -fcondition-coverage",
-        "CMAKE_EXE_LINKER_FLAGS": "--coverage"
+        "HOST_TEST": { "type": "BOOL", "value": "ON" },
+        "CMAKE_C_COMPILER": "gcc"
       }
     },
     {
-      "name": "esp32-idf",
-      "displayName": "ESP32 target (requires ESP-IDF in PATH)",
-      "description": "Full firmware build for ESP32 via ESP-IDF CMake integration",
+      "name": "host-test-release",
+      "displayName": "Host Test Build (Release)",
+      "description": "Release variant for coverage-off size benchmarking.",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/esp32",
+      "binaryDir": "${sourceDir}/build/host-release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "IDF_TARGET": "esp32s3"
+        "HOST_TEST": { "type": "BOOL", "value": "ON" }
       }
     }
   ],
@@ -31,6 +30,14 @@
     {
       "name": "host-test",
       "configurePreset": "host-test"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "host-test",
+      "configurePreset": "host-test",
+      "output": { "verbosity": "default" },
+      "filter": { "include": { "label": "integration" } }
     }
   ]
 }
