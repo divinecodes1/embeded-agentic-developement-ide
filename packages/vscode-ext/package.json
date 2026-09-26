@@ -1,0 +1,106 @@
+{
+  "name": "esd-ai-vscode",
+  "displayName": "ESD AI",
+  "description": "AI agents for embedded software development — ASPICE V-model SWE.1–SWE.6",
+  "version": "0.1.0",
+  "publisher": "esd-ai",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": ["AI", "Programming Languages", "Testing", "Other"],
+  "keywords": [
+    "embedded", "ASPICE", "MISRA", "requirements", "traceability",
+    "ESP32", "ARM", "AI agent", "MCP"
+  ],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "chatParticipants": [
+      {
+        "id": "esd-ai.esd",
+        "name": "esd",
+        "fullName": "ESD AI",
+        "description": "AI agents for embedded software development (ASPICE SWE.1–SWE.6)",
+        "isSticky": true,
+        "commands": [
+          { "name": "swrq",     "description": "Extract or refine software requirements (SWE.1)" },
+          { "name": "swa",      "description": "Propose or review software architecture (SWE.2)" },
+          { "name": "design",   "description": "Generate or refine detailed design (SWE.3)" },
+          { "name": "code",     "description": "Generate or fix C code against design (SWE.4)" },
+          { "name": "review",   "description": "Review code against guidelines and gates (SWE.4)" },
+          { "name": "unittest", "description": "Generate or fix unit tests with coverage (SWE.4)" },
+          { "name": "itest",    "description": "Generate integration test scenarios (SWE.5)" },
+          { "name": "qtest",    "description": "Generate qualification tests (SWE.6)" },
+          { "name": "trace",    "description": "Run trace audit and show gap report (cross)" },
+          { "name": "gates",    "description": "Show current gate status for this workspace" }
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "command": "esd-ai.showGateDashboard",
+        "title": "ESD AI: Show Gate Dashboard"
+      },
+      {
+        "command": "esd-ai.showTraceExplorer",
+        "title": "ESD AI: Show Trace Explorer"
+      },
+      {
+        "command": "esd-ai.runAllGates",
+        "title": "ESD AI: Run All Verification Gates"
+      }
+    ],
+    "views": {
+      "explorer": [
+        {
+          "id": "esd-ai.gateView",
+          "name": "ESD AI Gates",
+          "when": "esd-ai.active"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "ESD AI",
+      "properties": {
+        "esd-ai.mcpServersPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the esd-ai mcp-servers directory (leave empty for auto-detect)"
+        },
+        "esd-ai.coverageThresholds.line": {
+          "type": "number",
+          "default": 90,
+          "description": "Minimum statement coverage percentage (Gate G4)"
+        },
+        "esd-ai.coverageThresholds.branch": {
+          "type": "number",
+          "default": 80,
+          "description": "Minimum branch coverage percentage (Gate G4)"
+        },
+        "esd-ai.maxRetries": {
+          "type": "number",
+          "default": 5,
+          "description": "Maximum gate-repair iterations before escalating to human review"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "watch": "tsc -watch -p tsconfig.json",
+    "clean": "rimraf dist",
+    "lint": "eslint src --ext .ts",
+    "typecheck": "tsc --noEmit",
+    "test": "echo \"No unit tests yet — integration tests use @vscode/test-electron\""
+  },
+  "dependencies": {
+    "@esd-ai/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.95.0",
+    "rimraf": "^6.0.0",
+    "typescript": "^5.8.0"
+  },
+  "license": "Apache-2.0"
+}

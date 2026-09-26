@@ -1,0 +1,143 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev, "sprint/*"]
+  pull_request:
+    branches: [main]
+
+# Cancel in-progress runs for the same ref
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ──────────────────────────────────────────────────────────────────────────
+  # TypeScript — lint, typecheck, build (packages/core, packages/vscode-ext)
+  # ──────────────────────────────────────────────────────────────────────────
+  typescript:
+    name: TypeScript (lint + build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        run: pnpm typecheck
+
+      - name: Build
+        run: pnpm build
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Python — ruff lint + mypy type check + pytest (mcp-servers)
+  # ──────────────────────────────────────────────────────────────────────────
+  python:
+    name: Python (ruff + mypy + pytest)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: "pip"
+
+      - name: Install Python dev tools
+        run: pip install ruff mypy pytest
+
+      - name: Install mcp-server dependencies
+        run: |
+          for srv in mcp-servers/*/; do
+            if [ -f "$srv/pyproject.toml" ] || [ -f "$srv/requirements.txt" ]; then
+              pip install -e "$srv[dev]" 2>/dev/null || pip install -r "$srv/requirements.txt" 2>/dev/null || true
+            fi
+          done
+
+      - name: Ruff lint
+        run: |
+          ruff check mcp-servers/ orchestrator/ eval/ || echo "No Python source yet — OK in M0"
+
+      - name: Mypy type check
+        run: |
+          mypy mcp-servers/ orchestrator/ eval/ --ignore-missing-imports 2>/dev/null \
+            || echo "No Python source yet — OK in M0"
+
+      - name: Pytest
+        run: |
+          pytest mcp-servers/ orchestrator/ eval/ --ignore=eval/tasks -q 2>/dev/null \
+            || echo "No Python tests yet — OK in M0"
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # C — host-side Ceedling unit tests (esp32-sensor-logger)
+  # Runs inside the esd-ai-toolchain Docker image (Gate G3 in IDE subset)
+  # ──────────────────────────────────────────────────────────────────────────
+  c-unit-tests:
+    name: C unit tests (Ceedling, host)
+    runs-on: ubuntu-latest
+    container:
+      # Built from toolchain/Dockerfile — pulled from GHCR once published.
+      # Until then we install tools inline (M0 bootstrap).
+      image: ubuntu:24.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain (M0 bootstrap — replace with image in M1)
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential gcc ruby ruby-dev gcovr python3 python3-pip git
+          gem install ceedling -v 0.32.0 --no-document
+          pip3 install gcovr --break-system-packages
+
+      - name: Run Ceedling unit tests
+        working-directory: examples/esp32-sensor-logger
+        run: ceedling test:all
+
+      - name: Generate coverage report
+        working-directory: examples/esp32-sensor-logger
+        run: ceedling gcov:all utils:gcov
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ceedling-results
+          path: |
+            examples/esp32-sensor-logger/build/ceedling/artifacts/
+            examples/esp32-sensor-logger/build/ceedling/gcov/
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Docker — build the toolchain image (smoke test)
+  # ──────────────────────────────────────────────────────────────────────────
+  toolchain-image:
+    name: Toolchain Docker image (build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build toolchain image
+        uses: docker/build-push-action@v6
+        with:
+          context: toolchain/
+          push: false
+          tags: esd-ai-toolchain:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

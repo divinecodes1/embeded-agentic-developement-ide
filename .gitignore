@@ -1,0 +1,73 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+
+# Build outputs
+dist/
+build/
+out/
+*.vsix
+*.tgz
+
+# Turbo
+.turbo/
+
+# TypeScript
+*.tsbuildinfo
+
+# VS Code
+.vscode/settings.json
+.vscode/launch.json
+.vscode/.ropeproject
+
+# Python
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+htmlcov/
+.coverage
+coverage.xml
+
+# Toolchain / embedded build artifacts
+*.elf
+*.bin
+*.hex
+*.map
+*.d
+*.o
+*.a
+
+# CMake
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+_deps/
+
+# Ceedling / gcov
+build/
+gcovr_report/
+lcov.info
+
+# Renode / QEMU logs
+*.log
+
+# Provenance / evidence (generated at runtime)
+provenance/
+evidence/
+
+# macOS
+.DS_Store
+
+# Windows
+Thumbs.db
+desktop.ini
+
+# JetBrains
+.idea/

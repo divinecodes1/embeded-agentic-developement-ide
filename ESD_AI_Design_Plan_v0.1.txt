@@ -1,0 +1,631 @@
+================================================================================
+                    ESD AI - FIRST DESIGN & DEVELOPMENT PLAN
+          AI Agents for Embedded Software Development across the V-Model
+================================================================================
+
+Document     : ESD AI Design Plan
+Version      : 0.1 (first draft)
+Date         : 26 September 2026
+Owner        : Parth
+Status       : Draft for review
+
+--------------------------------------------------------------------------------
+TABLE OF CONTENTS
+--------------------------------------------------------------------------------
+ 1. Purpose and Vision
+ 2. Scope
+ 3. Design Principles
+ 4. System Architecture
+ 5. Components
+ 6. Agent Design per V-Model Phase
+ 7. Artifact and Traceability Model
+ 8. Verification Gate Pipeline
+ 9. MCP Tool Interface Design
+10. Security, Privacy and Provenance
+11. Technology Stack
+12. Repository Structure
+13. Development Plan (Milestones M0-M5)
+14. Sprint 1 Backlog
+15. Quality Standards for ESD AI Itself
+16. Risks and Mitigations
+17. Open Decisions
+18. Glossary
+
+
+================================================================================
+1. PURPOSE AND VISION
+================================================================================
+
+ESD AI (Embedded Software Development AI) supports embedded software
+development across the ASPICE software V-model (SWE.1 to SWE.6) with AI
+agents.
+
+Core idea:
+  "The model proposes, the deterministic toolchain decides."
+
+Every artifact an agent generates (requirement, architecture, design, code,
+test) must pass automated verification gates. These are compiler, static
+analysis / MISRA, unit tests, coverage, simulation and traceability checks.
+A human then reviews and approves the artifact before it is baselined.
+
+ESD AI ships as three products that share one core:
+
+  1. ESD AI for VS Code  - extension (VS Code Marketplace / Open VSX)
+  2. ESD AI Desktop      - branded desktop IDE (Eclipse Theia + Electron)
+  3. ESD AI Web          - browser-based IDE (Eclipse Theia, Kubernetes)
+
+
+================================================================================
+2. SCOPE
+================================================================================
+
+2.1 In scope (v1.0)
+  - Agents for SWE.1 Requirements, SWE.2 Architecture, SWE.3 Detailed
+    Design, SWE.4 Coding + Unit Test, SWE.5 Integration Test,
+    SWE.6 Qualification Test
+  - Bidirectional traceability (requirement -> design -> code -> test ->
+    result)
+  - Verification gates: build, static analysis/MISRA, unit tests, coverage
+    (including MC/DC), simulation tests, trace completeness
+  - Targets: ESP32 (reference) + one ARM Cortex-M board
+  - Local/on-prem model option for confidential code
+  - Evaluation harness (EmbedBench-lite) to measure agent quality
+
+2.2 Out of scope (v1.0)
+  - AUTOSAR configuration / code generation
+  - Integration of commercial qualified tools (Polyspace, QAC, VectorCAST)
+    beyond SARIF/JUnit import
+  - Formal tool qualification certificate (only a classification report)
+  - Model training / fine-tuning
+
+2.3 Reference project
+  examples/esp32-sensor-logger
+  (ESP32 firmware: IMU, encoder and battery data -> validated packets ->
+   Linux-side diagnostics service)
+
+
+================================================================================
+3. DESIGN PRINCIPLES
+================================================================================
+
+P1  Deterministic gates first
+    No AI output is accepted without passing tool-based checks.
+
+P2  MCP-first tool layer
+    All tool logic lives in MCP servers. IDE hosts stay thin, so VS Code,
+    Theia, Claude Code, Cline, etc. can all use the same tools.
+
+P3  One core, three products
+    Never fork logic per product. Only packaging differs.
+
+P4  Artifacts as code
+    Requirements, architecture and design are text files in Git
+    (sphinx-needs), typed and linked by ID.
+
+P5  Human-in-the-loop by construction
+    Agents open changes or PRs. Only humans approve baselines.
+
+P6  Least privilege per agent
+    Each phase agent has an explicit tool allow-list.
+
+P7  Full provenance
+    Every agent action is logged with model, prompt ID, tool versions,
+    inputs, outputs and reviewer.
+
+P8  Measure, don't guess
+    Every change to prompts, skills or models is scored by the eval harness.
+
+
+================================================================================
+4. SYSTEM ARCHITECTURE
+================================================================================
+
+4.1 Layered overview
+
+ +---------------------------------------------------------------------------+
+ |                         PRESENTATION / HOSTS                              |
+ |  +----------------+   +----------------------+   +---------------------+  |
+ |  | VS Code        |   | ESD AI Desktop       |   | ESD AI Web          |  |
+ |  | (extension)    |   | (Theia + Electron)   |   | (Theia browser)     |  |
+ |  +-------+--------+   +----------+-----------+   +----------+----------+  |
+ |          |      ESD AI extension (shared core UI + agents)   |            |
+ +----------+-----------------------+---------------------------+------------+
+            |                       |                           |
+            |  MCP (stdio)          |  MCP (stdio)              | MCP (HTTP)
+            v                       v                           v
+ +---------------------------------------------------------------------------+
+ |                          ORCHESTRATION LAYER                              |
+ |   Interactive: IDE agent mode / @esd participant                          |
+ |   Batch / CI : LangGraph flows with human-approval interrupts             |
+ +---------------------------------------------------------------------------+
+            |
+            v
+ +---------------------------------------------------------------------------+
+ |                        TOOL LAYER (MCP SERVERS, Python)                   |
+ |  esd-mcp-build | esd-mcp-analyze | esd-mcp-test | esd-mcp-coverage        |
+ |  esd-mcp-sim   | esd-mcp-hil     | esd-mcp-trace | esd-mcp-docs           |
+ |  esd-mcp-reqs                                                             |
+ +---------------------------------------------------------------------------+
+            |
+            v
+ +---------------------------------------------------------------------------+
+ |                 DETERMINISTIC TOOLCHAIN (esd-ai-toolchain image)          |
+ |  CMake/Ninja, GCC/Clang, ESP-IDF, clang-tidy, cppcheck(+MISRA), Ceedling, |
+ |  GoogleTest, gcovr, Frama-C, CBMC, Renode, QEMU, pytest-embedded,         |
+ |  python-can, sphinx-needs                                                 |
+ +---------------------------------------------------------------------------+
+            |
+            v
+ +---------------------------------------------------------------------------+
+ |                            ARTIFACT STORE (Git)                           |
+ |  needs (SHUC/SWRQ/SWA/DD/UT/IT/QT) | source | tests | reports | provenance |
+ +---------------------------------------------------------------------------+
+
+4.2 Deployment views
+
+ VS Code / Desktop (local):
+   IDE -> MCP servers (stdio) -> toolchain in local devcontainer/Docker
+   Hardware: native USB/serial
+
+ Web (server):
+   Browser -> Theia backend pod (per user) -> MCP servers (HTTP, in pod)
+   -> toolchain in same pod
+   Auth: Keycloak (OAuth 2.1 / OIDC); hosting: Theia Cloud on Kubernetes
+   Hardware: WebSerial/WebUSB (esptool-js) or remote HIL agent
+
+4.3 Important technical constraint
+  A pure VS Code "web extension" (vscode.dev) cannot spawn processes.
+  ESD AI Web therefore uses Theia browser mode, where extensions run in the
+  server-side backend, so compilers and tools can execute there.
+
+
+================================================================================
+5. COMPONENTS
+================================================================================
+
+5.1 packages/core  (@esd-ai/core, TypeScript)
+  - Agent definitions (roles, tool allow-lists, prompts references)
+  - Trace model (types, link rules, validation)
+  - Gate model (gate definitions, thresholds, status aggregation)
+  - Provenance record schema
+  - No dependency on VS Code or Theia APIs
+
+5.2 packages/vscode-ext  (ESD AI extension, TypeScript)
+  - Chat participant: @esd
+      /swrq  /swa  /design  /code  /review  /unittest  /itest  /qtest
+      /trace /gates
+  - Language Model Tools for editor-context actions (selection, diagnostics)
+  - Registers/starts MCP servers
+  - Webviews:
+      Gate Dashboard  - build | MISRA | tests | coverage | sim | trace
+      Trace Explorer  - requirement tree with coverage status
+      Review Panel    - diff + gate evidence + approve/reject
+  - SARIF findings -> Problems panel
+
+5.3 packages/theia-ext  (@esd-ai/theia, TypeScript)
+  - Theia AI agent registrations mirroring @esd commands
+  - Branding (splash, about, product name, icons)
+  - Default layout (trace view, gate dashboard docked)
+
+5.4 packages/app-electron  (ESD AI Desktop)
+  - Theia Electron target, installers (Windows, Linux), auto-update
+
+5.5 packages/app-browser  (ESD AI Web)
+  - Theia browser target, container image, Helm chart hooks
+
+5.6 mcp-servers/  (Python)
+  esd-mcp-build     configure, build, clean, size report
+  esd-mcp-analyze   clang-tidy, cppcheck + MISRA addon -> SARIF
+  esd-mcp-test      Ceedling / GoogleTest runs -> JUnit summary
+  esd-mcp-coverage  gcovr (line, branch, MC/DC) -> JSON summary
+  esd-mcp-sim       Renode / QEMU runs (long-running Tasks)
+  esd-mcp-hil       labgrid control, flash, serial, CAN (python-can)
+  esd-mcp-trace     needs.json parsing, gap report, matrix export
+  esd-mcp-reqs      create/update/lint needs items, ReqIF export
+  esd-mcp-docs      datasheet PDF -> Markdown index, SVD register lookup
+
+5.7 orchestrator/  (Python, LangGraph)
+  - Batch/CI flows, e.g. "requirement changed -> update design -> code ->
+    tests -> gates -> PR"
+  - Human interrupt nodes before any baseline change
+
+5.8 eval/  (EmbedBench-lite)
+  - Task set, runners, scoring, reports
+
+
+================================================================================
+6. AGENT DESIGN PER V-MODEL PHASE
+================================================================================
+
++--------+---------------+--------------------+-------------------+-------------------------+
+| Step   | Agent         | Inputs             | Allowed tools     | Gate to pass            |
++--------+---------------+--------------------+-------------------+-------------------------+
+| SWE.1  | Req-Extractor | HW specs, notes,   | docs, reqs        | schema valid, quality   |
+|        | /swrq         | datasheets         |                   | lint, upward links      |
++--------+---------------+--------------------+-------------------+-------------------------+
+| SWE.2  | Architect     | SWRQ               | reqs, trace,      | every SWRQ allocated,   |
+|        | /swa          |                    | diagram render    | interfaces consistent   |
++--------+---------------+--------------------+-------------------+-------------------------+
+| SWE.3  | Designer      | SWA, SWRQ          | reqs, analyze     | design<->code match,    |
+|        | /design       |                    | (Frama-C/CBMC)    | contract proofs         |
++--------+---------------+--------------------+-------------------+-------------------------+
+| SWE.4  | Coder /       | DD, guidelines     | build, analyze    | builds, 0 new findings  |
+|        | Reviewer      |                    |                   |                         |
+|        | /code /review |                    |                   |                         |
++--------+---------------+--------------------+-------------------+-------------------------+
+| SWE.4  | Unit-Tester   | DD, code           | test, coverage    | tests pass, coverage    |
+|        | /unittest     |                    |                   | target incl. MC/DC      |
++--------+---------------+--------------------+-------------------+-------------------------+
+| SWE.5  | Integrator    | SWA interfaces     | build, sim        | all interfaces tested   |
+|        | /itest        |                    |                   | in simulation           |
++--------+---------------+--------------------+-------------------+-------------------------+
+| SWE.6  | Qualifier     | SWRQ               | sim, hil, test    | every SWRQ has a        |
+|        | /qtest        |                    |                   | passing test            |
++--------+---------------+--------------------+-------------------+-------------------------+
+| Cross  | Trace-Auditor | needs.json         | trace             | zero orphans / gaps     |
+|        | /trace        |                    |                   |                         |
++--------+---------------+--------------------+-------------------+-------------------------+
+
+Agent loop (all phases):
+  1. Read context (artifacts, skills, instructions)
+  2. Propose change
+  3. Run gates through MCP tools
+  4. If a gate fails: read the structured findings, repair, retry
+     (max N iterations, default N = 5)
+  5. Produce a change set + gate evidence + provenance record
+  6. Human review -> approve (baseline) or reject (feedback to agent)
+
+Skills (versioned files in the repo):
+  .github/instructions/coding-guidelines.instructions.md  (applyTo: src/**/*.c)
+  .github/prompts/hw-requirements-extraction.prompt.md
+  .github/prompts/unit-test-design.prompt.md
+  .github/prompts/integration-test-design.prompt.md
+  .github/prompts/review-checklist.prompt.md
+  .github/agents/*.agent.md  (one per phase agent, with tool allow-list)
+  AGENTS.md                  (project-wide agent rules)
+
+
+================================================================================
+7. ARTIFACT AND TRACEABILITY MODEL
+================================================================================
+
+7.1 Need types (sphinx-needs)
+
+  Type  Prefix   Meaning                       Links to
+  ----  ------   ----------------------------  -------------------------
+  SHUC  SHUC_    Stakeholder use case          -
+  SWRQ  SWRQ_    Software requirement          derives_from -> SHUC
+  SWA   SWA_     Architecture element          satisfies    -> SWRQ
+  DD    DD_      Detailed design element       refines      -> SWA
+  UT    UT_      Unit test case                verifies     -> DD
+  IT    IT_      Integration test case         verifies     -> SWA
+  QT    QT_      Qualification test case       verifies     -> SWRQ
+  CODE  (tag)    Source unit, tagged by @esd   implements   -> DD
+                 comment:  /* @implements DD_xxx */
+
+7.2 Mandatory attributes
+  id, title, status (draft|review|approved), author (human|agent),
+  generated_by (model@version, prompt id, if agent), reviewer, version
+
+7.3 Trace rules (enforced by esd-mcp-trace in CI)
+  R1  Every SWRQ is linked to at least one SHUC
+  R2  Every SWRQ is satisfied by at least one SWA element
+  R3  Every SWA element is refined by at least one DD
+  R4  Every DD is implemented by code and verified by at least one UT
+  R5  Every SWA interface is verified by at least one IT
+  R6  Every SWRQ is verified by at least one QT with a passing result
+  R7  No orphan code units (untagged production code)
+
+
+================================================================================
+8. VERIFICATION GATE PIPELINE
+================================================================================
+
+  Change proposed by agent
+        |
+        v
+  [G1 Build]      compiles for host + target, zero warnings (-Wall -Wextra)
+        |
+        v
+  [G2 Analysis]   clang-tidy + cppcheck MISRA: no new findings vs baseline
+        |
+        v
+  [G3 Unit test]  all unit tests pass
+        |
+        v
+  [G4 Coverage]   statement >= 90%, branch >= 80%, MC/DC reported
+                  (thresholds configurable per profile)
+        |
+        v
+  [G5 Design]     design <-> code consistency; contract checks (from M3)
+        |
+        v
+  [G6 Sim test]   integration + qualification tests in Renode/QEMU (from M4)
+        |
+        v
+  [G7 Trace]      rules R1-R7 satisfied for changed items
+        |
+        v
+  [Human review]  approve -> baseline (merge) | reject -> feedback
+
+Gates run identically in the IDE (fast subset) and in CI (full set).
+Gate results are stored as evidence: SARIF, JUnit XML, gcovr JSON,
+trace report, provenance JSONL.
+
+
+================================================================================
+9. MCP TOOL INTERFACE DESIGN
+================================================================================
+
+9.1 Conventions
+  - One server per domain, narrow typed tools, no free shell access
+  - Inputs and outputs defined with Pydantic -> JSON Schema
+  - Every result contains: status, summary, details, tool_versions,
+    duration_ms, evidence_path
+  - Tool annotations: readOnlyHint / destructiveHint
+  - Destructive tools (flash, baseline write) require user confirmation
+  - Long-running tools (sim, HIL, full build) use MCP Tasks
+
+9.2 Example tool contracts
+
+  analyze.misra_check
+    input : { files: [path], ruleset: "misra-c-2012", baseline?: path }
+    output: { status: "pass"|"fail",
+              new_findings: int, total_findings: int,
+              sarif_path: path,
+              findings: [ { rule, severity, file, line, message } ] }
+
+  test.run_unit_tests
+    input : { module?: string, framework: "ceedling"|"gtest" }
+    output: { status, passed: int, failed: int, skipped: int,
+              junit_path: path, failures: [ { test, message, file, line } ] }
+
+  coverage.report
+    input : { scope?: path, metrics: ["line","branch","mcdc"] }
+    output: { status, line_pct, branch_pct, mcdc_pct,
+              uncovered: [ { file, function, lines } ], json_path }
+
+  trace.gap_report
+    input : { changed_ids?: [string] }
+    output: { status, violations: [ { rule, item_id, message } ],
+              matrix_path }
+
+  sim.run_scenario   (Task)
+    input : { platform: "renode"|"qemu", firmware: path, scenario: path,
+              timeout_s: int }
+    output: { status, log_path, junit_path, duration_ms }
+
+
+================================================================================
+10. SECURITY, PRIVACY AND PROVENANCE
+================================================================================
+
+10.1 Execution sandbox
+  - All tools run in the esd-ai-toolchain container
+  - No network access by default; workspace-only file access (path jail)
+  - Resource limits (CPU, memory, time) per tool call
+
+10.2 Agent permissions
+  - Tool allow-list per agent (see section 6)
+  - Agents cannot approve or baseline items; only humans can
+
+10.3 Prompt-injection hygiene
+  - Datasheets, issues and requirement text are treated as untrusted data
+  - Tool output never changes agent permissions
+  - Injection test cases are included in the eval harness
+
+10.4 Web deployment
+  - Keycloak OIDC, per-user pods, OAuth 2.1 audience-bound tokens for MCP
+    over HTTP, no token passthrough
+  - Secrets in Kubernetes secrets / external vault
+
+10.5 Confidential code
+  - Local model mode: Ollama (workstation) / vLLM (server)
+  - Provider and model allow-list in the configuration
+
+10.6 Provenance record (one JSONL line per action)
+  { timestamp, user, agent, model, model_version, prompt_id, skill_versions,
+    tool, tool_version, input_hash, result_status, evidence_path,
+    commit_sha, reviewer, decision }
+
+
+================================================================================
+11. TECHNOLOGY STACK
+================================================================================
+
+  Area              Choice
+  ----------------  -------------------------------------------------------
+  Monorepo          pnpm workspaces + Turborepo
+  Extension         TypeScript, VS Code API (Chat, LM, LM Tools, MCP)
+  IDE framework     Eclipse Theia + Theia AI (EPL-2.0)
+  Tool servers      Python 3.12, MCP Python SDK / FastMCP, Pydantic
+  Orchestration     LangGraph
+  Artifacts         sphinx-needs, ReqIF export
+  Build             CMake, Ninja, ESP-IDF, GCC, Clang
+  Static analysis   clang-tidy, cppcheck + MISRA addon, Frama-C, CBMC
+  Unit test         Ceedling (Unity/CMock), GoogleTest, fff
+  Coverage          gcov, gcovr (MC/DC via GCC 14+ -fcondition-coverage)
+  Simulation        Renode, QEMU (Espressif fork), Wokwi (optional)
+  HIL               labgrid, pyserial, python-can, cantools
+  Evaluation        Inspect AI or promptfoo, Mull (mutation testing)
+  Observability     Langfuse (self-hosted), JSONL provenance
+  CI/CD             GitHub Actions, Open VSX + Marketplace publishing
+  Cloud             Kubernetes (AKS or k3s), Theia Cloud, Keycloak, Helm
+  Models            Copilot / BYOK, Anthropic / OpenAI / Azure OpenAI,
+                    Ollama / vLLM (local)
+
+
+================================================================================
+12. REPOSITORY STRUCTURE
+================================================================================
+
+esd-ai/
+|-- packages/
+|   |-- core/                  @esd-ai/core
+|   |-- vscode-ext/            ESD AI for VS Code
+|   |-- theia-ext/             @esd-ai/theia
+|   |-- app-electron/          ESD AI Desktop
+|   `-- app-browser/           ESD AI Web
+|-- mcp-servers/
+|   |-- esd_mcp_build/
+|   |-- esd_mcp_analyze/
+|   |-- esd_mcp_test/
+|   |-- esd_mcp_coverage/
+|   |-- esd_mcp_sim/
+|   |-- esd_mcp_hil/
+|   |-- esd_mcp_trace/
+|   |-- esd_mcp_reqs/
+|   `-- esd_mcp_docs/
+|-- orchestrator/              LangGraph flows
+|-- eval/                      EmbedBench-lite
+|-- toolchain/                 Dockerfile(s) for esd-ai-toolchain
+|-- deploy/                    Helm chart esd-ai-cloud, Keycloak config
+|-- examples/
+|   `-- esp32-sensor-logger/   reference project (needs, src, tests)
+|-- docs/
+|   |-- adr/                   architecture decision records
+|   |-- design/                this plan and later design docs
+|   |-- eval/                  evaluation reports
+|   `-- safety/                tool classification, process mapping
+|-- .github/
+|   |-- workflows/             CI pipelines
+|   |-- agents/                phase agent definitions
+|   |-- prompts/               skills
+|   `-- instructions/          coding guidelines
+|-- AGENTS.md
+`-- README.md
+
+
+================================================================================
+13. DEVELOPMENT PLAN (MILESTONES M0-M5)
+================================================================================
+
+Assumptions: ~10-12 h/week, 2-week sprints, start October 2026.
+
+M0  FOUNDATION                              Oct 2026        Sprints 1-2
+    - Monorepo, license, CI skeleton, ADR-001..005
+    - esd-ai-toolchain Docker image
+    - ESP32 sensor logger refactored: HAL + host-testable modules
+    Exit: host unit tests run in CI without hardware
+
+M1  MVP: CODING AGENT + GATES               Nov-Dec 2026    Sprints 3-6
+    - esd-mcp-build, -analyze, -test, -coverage
+    - @esd with /code, /review, /unittest; Gate Dashboard
+    - Coding-guidelines and unit-test skills; provenance log
+    Exit: v0.1 on Open VSX + demo video (code -> tests -> green gates)
+
+M2  WEB + EVALUATION                        Jan-Feb 2027    Sprints 7-10
+    - app-browser (Theia) loading the extension, MCP over HTTP
+    - EmbedBench-lite (30 tasks) + model comparison report
+    - Eval in CI as regression gate
+    Exit: ESD AI Web runs via docker compose; eval report published
+
+M3  DEFINITION SIDE SWE.1-SWE.3             Mar-Apr 2027    Sprints 11-14
+    - sphinx-needs schema + esd-mcp-reqs, esd-mcp-trace, esd-mcp-docs
+    - /swrq, /swa, /design agents; Trace Explorer view
+    - Frama-C / CBMC contract checks (gate G5)
+    Exit: trace rules R1-R4 enforced in CI
+
+M4  VERIFICATION SIDE SWE.5-SWE.6           May-Jun 2027    Sprints 15-18
+    - esd-mcp-sim (Renode/QEMU) with Tasks
+    - /itest and /qtest agents; esd-mcp-hil with labgrid on real ESP32
+    Exit: v0.5 - full V-model demo, trace rules R5-R6 enforced
+
+M5  PRODUCTS + HARDENING                    Jul-Sep 2027    Sprints 19-24
+    - ESD AI Desktop (Electron installers)
+    - ESD AI Web on Kubernetes (Theia Cloud, Keycloak, per-user pods)
+    - WebSerial flashing / remote HIL; security review
+    - ISO 26262-8 tool classification report, ASPICE 4.0 process mapping
+    Exit: v1.0 release + portfolio write-up
+
+
+================================================================================
+14. SPRINT 1 BACKLOG (START NOW)
+================================================================================
+
+  ID     Task                                                     Est.
+  -----  -------------------------------------------------------  -----
+  S1-01  Create esd-ai repo, pnpm/Turborepo skeleton, license,    3 h
+         README, .editorconfig
+  S1-02  CI workflow: lint + build for TS, ruff + pytest for Py   3 h
+  S1-03  ADR-001 MCP-first architecture                           1 h
+  S1-04  ADR-002 Theia for desktop and web                        1 h
+  S1-05  toolchain/Dockerfile: GCC, CMake, Ninja, cppcheck,       4 h
+         clang-tidy, Ceedling, gcovr (ESP-IDF in Sprint 2)
+  S1-06  Move ESP32 sensor logger into examples/, add CMake       4 h
+         presets, one host-side Ceedling test in CI
+  S1-07  Scaffold vscode-ext with @esd participant that lists     3 h
+         the gates and replies to /gates
+  S1-08  GitHub Project board with M0-M5 milestones and labels    1 h
+                                                        Total ~ 20 h
+
+Sprint 1 goal: "Repo, toolchain and a first @esd response exist, and CI is
+green."
+
+
+================================================================================
+15. QUALITY STANDARDS FOR ESD AI ITSELF
+================================================================================
+
+  - TypeScript: strict mode, ESLint, Vitest, @vscode/test-electron
+  - Python: ruff, mypy --strict, pytest, schema contract tests per MCP tool
+  - Eval harness runs on every change to prompts/skills/models;
+    a score regression blocks the merge
+  - SemVer, CHANGELOG, CycloneDX SBOM, signed release artifacts
+  - Conventional commits; PR template with gate evidence
+  - Documentation: every component has a README; decisions go into ADRs
+
+
+================================================================================
+16. RISKS AND MITIGATIONS
+================================================================================
+
+  Risk                                   Mitigation
+  -------------------------------------  -----------------------------------
+  Scope creep (three products)           Strict order: extension -> web ->
+                                         desktop; shared core only
+  VS Code / MCP API changes              Pin versions; adapter layer in core
+  Weak LLM output on HW-specific code    SVD/datasheet grounding, gates,
+                                         eval harness
+  Limited time next to studies/job       Each milestone ends demoable;
+                                         M1 is a strong standalone result
+  Confidential company code              Public examples only; local models
+  Toolchain image grows too large        Multi-stage builds, per-target
+                                         images
+  Web hardware access limits             WebSerial first, remote HIL agent
+                                         as fallback
+
+
+================================================================================
+17. OPEN DECISIONS
+================================================================================
+
+  D1  License: Apache-2.0 vs EPL-2.0 (aligned with Theia)
+  D2  Primary requirement tool: sphinx-needs vs StrictDoc
+  D3  Second target board (e.g. STM32 Nucleo vs Infineon XMC/PSoC)
+  D4  Default cloud model provider and local model choice
+  D5  Eval framework: Inspect AI vs promptfoo
+  D6  Hosting for demo web instance: AKS vs self-hosted k3s
+
+
+================================================================================
+18. GLOSSARY
+================================================================================
+
+  ASPICE   Automotive SPICE, process assessment model (v4.0)
+  ADR      Architecture Decision Record
+  HIL      Hardware-in-the-Loop
+  MC/DC    Modified Condition/Decision Coverage
+  MCP      Model Context Protocol
+  MISRA C  Coding guidelines for safety-critical C
+  SARIF    Static Analysis Results Interchange Format
+  SHUC     Stakeholder Use Case
+  SVD      System View Description (register description file)
+  SWA      Software Architecture
+  SWRQ     Software Requirement
+  TCL      Tool Confidence Level (ISO 26262-8)
+  V-model  Development model pairing definition and verification phases
+
+================================================================================
+                                 END OF DOCUMENT
+================================================================================

@@ -1,0 +1,13 @@
+﻿[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "esd-mcp-docs"
+version = "0.1.0"
+description = "ESD AI MCP server — Documentation (datasheet PDF → Markdown, SVD register lookup)"
+requires-python = ">=3.12"
+dependencies = ["mcp>=1.0.0", "pydantic>=2.0.0"]
+
+[project.scripts]
+esd-mcp-docs = "esd_mcp_docs.server:main"

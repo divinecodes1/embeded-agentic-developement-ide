@@ -1,0 +1,69 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+jobs:
+  publish-vsix:
+    name: Publish VS Code Extension
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Package extension
+        working-directory: packages/vscode-ext
+        run: npx vsce package
+
+      - name: Publish to Open VSX
+        working-directory: packages/vscode-ext
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: npx ovsx publish *.vsix -p $OVSX_PAT
+
+      - name: Publish to VS Code Marketplace
+        working-directory: packages/vscode-ext
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: npx vsce publish -p $VSCE_PAT
+
+  publish-toolchain-image:
+    name: Publish toolchain image to GHCR
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: toolchain/
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/esd-ai-toolchain:latest
+            ghcr.io/${{ github.repository_owner }}/esd-ai-toolchain:${{ github.ref_name }}
