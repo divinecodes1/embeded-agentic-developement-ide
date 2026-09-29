@@ -46,6 +46,10 @@ All three share one core — only packaging differs.
 | SWE.6 Qualification Test | `/qtest` | Every SWRQ has a passing test result |
 | Cross-cutting | `/trace` | Zero orphans/gaps (R1–R7) |
 
+All nine agents are runnable from the portal's agent picker and from the VS Code
+extension's chat participant. R5–R7 stay unenforceable on the reference project
+until it grows `IT_`/`QT_` need items; see `docs/eval/gate-status-M1-M3.md`.
+
 ---
 
 ## Quick Start
@@ -174,6 +178,64 @@ ESD_PROJECT_ABS=$PWD/examples/esp32-sensor-logger \
 That overlay mounts the Docker socket, which grants the gateway everything the
 host daemon can do. It is deliberately separate from the default stack; leave it
 off unless you would already trust that machine with `docker run`.
+
+### AI capabilities in the portal
+
+The ESD AI panel exposes four ways to put a model to work. All of them end in the
+same staged-proposal flow: nothing is written to the workspace, the deterministic
+gates run over a copy, and a human approves or discards the result.
+
+**1. Phase proposals.** Pick a development phase and describe the change. Each
+phase may only write its own artifacts, enforced server-side by `PHASE_PATHS` in
+`esd_mcp_pipeline/proposals.py`:
+
+| Phase | Writes | Verified by |
+|---|---|---|
+| `swrq` SWE.1 | `needs/software_requirements.rst` | G7 |
+| `swa` SWE.2 | `needs/architecture.rst` | G7 |
+| `design` SWE.3 | `needs/design.rst`, `src/**.h` | G5, G7 |
+| `code` SWE.4 | `src/` | G1, G2 |
+| `unittest` SWE.4 | `tests/unit/` | G1, G3, G4 |
+| `itest` SWE.5 | `tests/integration/`, `needs/integration_tests.rst` | G1, G7 |
+| `qtest` SWE.6 | `tests/qualification/`, `needs/qualification_tests.rst` | G7 |
+
+`tests/integration/scenarios/` is never writable by a model: `esd_mcp_sim`
+executes those scripts, so a model that could write one would gain code execution
+on the gate runner.
+
+**2. Read-only review.** Reviews the workspace against the coding guidelines, the
+design it claims to implement, and MISRA. It stages nothing and runs no gate, so
+it holds no lock. Findings are advisory — they are not a gate verdict.
+
+**3. Agents.** Runs one of the nine agents from `AGENT_DEFINITIONS`. The agent's
+own definition supplies its phase, its retry budget and its tool allow-list, and
+`assertToolAllowed` refuses any tool outside that list — including when the tool
+name comes from model output. An agent that exhausts its budget reports
+`escalated` with the unresolved gates named, never a pass.
+
+**4. Evidence-seeded assistance.** Runs a deterministic tool first and gives the
+model its real output, so the proposal addresses measured findings instead of
+guessed ones:
+
+| Task | Evidence from | Writes |
+|---|---|---|
+| Repair MISRA findings | `analyze__misra_check` | `code` |
+| Cover untested branches | `coverage__report` | `unittest` |
+| Repair traceability gaps | `trace__gap_report` | phase you pick |
+| Extract requirements from a document | `reqs__parse_needs` | `swrq` |
+
+Their prompts explicitly forbid the shortcuts a model reaches for first: adding a
+MISRA suppression, lowering a coverage threshold, weakening an existing test, or
+inventing a requirement to make a link resolve.
+
+**Theia AI integration.** The gateway is registered with Theia's own AI framework
+(`@theia/ai-mcp`) from the **backend**, so all 30 ESD tools are callable from
+Theia's AI chat. Registration is deliberately not done through the
+`ai-features.mcp.mcpServers` preference: a preference is frontend state and would
+put the bearer token in the browser. Theia's AI chat still needs a language model
+provider configured before it can be used.
+
+---
 
 ### OpenAI agent configuration
 
