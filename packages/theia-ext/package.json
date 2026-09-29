@@ -1,17 +1,18 @@
 {
   "name": "@esd-ai/theia",
   "version": "0.1.0",
-  "description": "ESD AI Theia extension \u2014 agent registrations + product branding",
+  "description": "ESD AI Theia extension — agent registrations + product branding",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "clean": "rimraf dist",
     "typecheck": "tsc --noEmit",
-    "test": "echo \"No tests yet \u2014 coming in M2\""
+    "test": "echo \"No tests yet — coming in M2\""
   },
   "dependencies": {
     "@esd-ai/core": "workspace:*",
+    "@theia/ai-mcp": "1.76.0",
     "@theia/core": "1.76.0",
     "@theia/workspace": "1.76.0"
   },

@@ -12,9 +12,17 @@
   "license": "Apache-2.0",
   "private": true,
   "dependencies": {
+    "@theia/ai-chat": "1.76.0",
+    "@theia/ai-chat-ui": "1.76.0",
     "@theia/ai-core": "1.76.0",
     "@theia/ai-core-ui": "1.76.0",
+    "@theia/ai-ide": "1.76.0",
     "@theia/ai-mcp": "1.76.0",
+    "@theia/ai-openai": "1.76.0",
+    "@theia/ai-terminal": "1.76.0",
+    "@theia/getting-started": "1.76.0",
+    "@theia/keymaps": "1.76.0",
+    "@theia/ai-terminal": "1.76.0",
     "@theia/bulk-edit": "1.76.0",
     "@theia/callhierarchy": "1.76.0",
     "@theia/console": "1.76.0",
@@ -24,6 +32,8 @@
     "@theia/editor-preview": "1.76.0",
     "@theia/file-search": "1.76.0",
     "@theia/filesystem": "1.76.0",
+    "@theia/getting-started": "1.76.0",
+    "@theia/keymaps": "1.76.0",
     "@theia/markers": "1.76.0",
     "@theia/messages": "1.76.0",
     "@theia/monaco": "1.76.0",
@@ -71,7 +81,11 @@
     "target": "browser",
     "frontend": {
       "config": {
-        "applicationName": "ESD AI Web"
+        "applicationName": "ESD AI Web",
+        "preferences": {
+          "ai-features.AiEnable.enableAI": true,
+          "ai-features.openAiOfficial.allowEnvironmentApiKey": true
+        }
       }
     }
   }

@@ -3,7 +3,9 @@ import * as fs from "node:fs";
 import { parseModelProposal, parseModelReview, proposalInstructions, reviewInstructions,
   PROPOSAL_PHASES, PROPOSAL_PROMPT_VERSION, REVIEW_PROMPT_VERSION,
   AGENT_DEFINITIONS, assertToolAllowed, attemptBudget, bindingFor, definitionFor,
-  escalationSummary, type AgentId, type AgentRunResult,
+  escalationSummary, ASSIST_DEFINITIONS, assistDefinition, assistInstructions,
+  summariseEvidence, ASSIST_PROMPT_VERSION,
+  type AgentId, type AgentRunResult, type AssistKind,
   type ProposalPhase, type StagedProposal } from "@esd-ai/core";
 import type { EsdService, ReviewResult } from "../common/esd-service";
 
@@ -107,7 +109,8 @@ export class EsdServiceImpl implements EsdService {
    * `attempts` is reported so a caller can tell a first-try pass from a run that
    * used up its whole budget.
    */
-  private async runProposal(phase: ProposalPhase, prompt: string, maxAttempts: number):
+  private async runProposal(phase: ProposalPhase, prompt: string, maxAttempts: number,
+    seed?: { instructions: string; evidence: string; promptId: string }):
     Promise<{ staged: StagedProposal; attempts: number }> {
     if (!PROPOSAL_PHASES.includes(phase) || !prompt.trim() || prompt.length > 20000) throw new Error('Invalid proposal request');
     if (this.busy) throw new Error('A proposal is already running for this workspace');
@@ -121,11 +124,14 @@ export class EsdServiceImpl implements EsdService {
       let attempts = 0;
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         attempts = attempt + 1;
-        const generated = await this.requestModel(config, proposalInstructions(phase),
-          { request: prompt, context, gateFeedback: feedback });
+        const generated = await this.requestModel(config,
+          proposalInstructions(phase) + (seed ? '\n' + seed.instructions : ''),
+          { request: prompt, context, gateFeedback: feedback,
+            ...(seed ? { measuredEvidence: seed.evidence } : {}) });
         const proposal = parseModelProposal(generated.text);
         staged = await this.tool('pipeline__stage_changes', { phase, changes: proposal.changes, model: config.model,
-          model_version: generated.model, prompt_id: PROPOSAL_PROMPT_VERSION, expected_source_hash: context.sourceHash }) as unknown as StagedProposal;
+          model_version: generated.model, prompt_id: seed?.promptId ?? PROPOSAL_PROMPT_VERSION,
+          expected_source_hash: context.sourceHash }) as unknown as StagedProposal;
         if (!staged.id) throw new Error(staged.summary);
         const verified = await this.tool('pipeline__verify_changes', { proposal_id: staged.id });
         if (verified.status === 'pass') return { staged: verified as unknown as StagedProposal, attempts };
@@ -159,6 +165,60 @@ export class EsdServiceImpl implements EsdService {
     }));
   }
 
+  async assists(): Promise<Array<{ kind: AssistKind; displayName: string;
+    description: string; phase: string | null }>> {
+    return Object.values(ASSIST_DEFINITIONS).map(d => ({
+      kind: d.kind, displayName: d.displayName, description: d.description, phase: d.phase }));
+  }
+
+  /**
+   * Evidence-seeded assistance. The deterministic tool runs first and its real
+   * output is handed to the model, so the proposal addresses measured findings
+   * rather than guessed ones. The evidence call goes through agentTool, so the
+   * owning agent's allow-list still applies.
+   */
+  async assist(kind: AssistKind, prompt: string, phase?: ProposalPhase): Promise<AgentRunResult> {
+    const definition = assistDefinition(kind);
+    if (prompt.length > 20000) throw new Error('Invalid assist request');
+    const target = definition.phase ?? phase;
+    if (!target) throw new Error(`${definition.displayName} needs a target phase`);
+    if (definition.phase && phase && phase !== definition.phase) {
+      throw new Error(`${definition.displayName} always writes the ${definition.phase} phase`);
+    }
+    const evidence = await this.agentTool(definition.agent, definition.evidenceTool,
+      await this.evidenceArgs(definition.evidenceTool));
+    const { staged, attempts } = await this.runProposal(target,
+      prompt.trim() || definition.description, attemptBudget(definition.agent),
+      { instructions: assistInstructions(kind), evidence: summariseEvidence(evidence),
+        promptId: ASSIST_PROMPT_VERSION });
+    const agentDefinition = definitionFor(definition.agent);
+    const exhausted = staged.status !== 'pass' && attempts >= attemptBudget(definition.agent);
+    return {
+      agent: definition.agent, displayName: definition.displayName,
+      phase: target, output: 'proposal',
+      status: exhausted ? 'escalated' : staged.status === 'pass' ? 'pass' : 'fail',
+      summary: exhausted
+        ? escalationSummary(definition.agent, attempts, staged.gates)
+        : staged.summary,
+      attempts, maxRetries: agentDefinition.maxRetries,
+      requiredGates: agentDefinition.requiredGates, gates: staged.gates,
+      proposalId: staged.id, patchPath: staged.patchPath,
+      files: staged.files?.map(f => f.path), reviewer: null, decision: null,
+    };
+  }
+
+  /** Arguments each evidence tool needs; misra_check requires an explicit file list. */
+  private async evidenceArgs(tool: string): Promise<Record<string, unknown>> {
+    if (tool === 'analyze__misra_check') {
+      const context = await this.tool('pipeline__collect_context', { phase: 'code' });
+      const files = (context.files as Array<{ path: string }> ?? [])
+        .map(f => f.path).filter(path => path.startsWith('src/') && path.endsWith('.c'));
+      if (!files.length) throw new Error('No C sources found to analyse');
+      return { files };
+    }
+    if (tool === 'trace__gap_report') return { rules: ['R1', 'R2', 'R3', 'R4'] };
+    return {};
+  }
   /**
    * Execute one of the declared agents. The agent's own definition supplies its
    * phase, retry budget and required gates; nothing here is hardcoded per agent,

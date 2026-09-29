@@ -202,3 +202,23 @@ test('the Theia extension is registered so the app generator wires it in', () =>
   assert.equal(entry.backend, 'dist/node/esd-backend-module');
   assert.equal(pkg.dependencies['@esd-ai/core'], 'workspace:*');
 });
+
+test('the browser app ships the Theia AI chat and agent views', () => {
+  const pkg = readJson('packages/app-browser/package.json');
+  // ai-core alone only contributes the "AI Features" settings stub; the chat
+  // widget and the agents come from these.
+  for (const name of ['@theia/ai-chat', '@theia/ai-chat-ui', '@theia/ai-ide', '@theia/ai-openai']) {
+    assert.equal(pkg.dependencies[name], '1.76.0', `${name} must be a dependency`);
+  }
+});
+
+test('AI is enabled and takes its key from the server environment', () => {
+  const prefs = readJson('packages/app-browser/package.json').theia.frontend.config.preferences ?? {};
+  // Theia hides every AI view behind this flag; default is off.
+  assert.equal(prefs['ai-features.AiEnable.enableAI'], true);
+  // Lets OPENAI_API_KEY come from the container env instead of the repository.
+  assert.equal(prefs['ai-features.openAiOfficial.allowEnvironmentApiKey'], true);
+  const composeText = readYamlText('docker-compose.yml');
+  assert.match(composeText, /OPENAI_API_KEY:\s*\$\{OPENAI_API_KEY:-\}/);
+  assert.doesNotMatch(composeText, /sk-[A-Za-z0-9_-]{20}/);
+});

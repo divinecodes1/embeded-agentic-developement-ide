@@ -1,4 +1,4 @@
-import type { AgentId, AgentRunResult, ModelReview, ProposalPhase,
+import type { AgentId, AgentRunResult, AssistKind, ModelReview, ProposalPhase,
   StagedProposal } from "@esd-ai/core";
 export const ESD_SERVICE_PATH = "/services/esd-ai";
 export const EsdService = Symbol("EsdService");
@@ -26,4 +26,9 @@ export interface EsdService {
   /** One tool call on an agent's behalf, refused unless its allow-list permits it. */
   agentTool(agent: AgentId, tool: string, args?: Record<string, unknown>):
     Promise<Record<string, unknown>>;
+  /** The evidence-seeded assist capabilities. */
+  assists(): Promise<Array<{ kind: AssistKind; displayName: string;
+    description: string; phase: string | null }>>;
+  /** Gather real tool evidence, then propose a change that addresses it. */
+  assist(kind: AssistKind, prompt: string, phase?: ProposalPhase): Promise<AgentRunResult>;
 }

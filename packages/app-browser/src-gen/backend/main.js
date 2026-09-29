@@ -38,10 +38,6 @@ globalThis.extensionInfo = [
         "version": "1.76.0"
     },
     {
-        "name": "@theia/messages",
-        "version": "1.76.0"
-    },
-    {
         "name": "@theia/outline-view",
         "version": "1.76.0"
     },
@@ -50,11 +46,11 @@ globalThis.extensionInfo = [
         "version": "1.76.0"
     },
     {
-        "name": "@theia/console",
+        "name": "@theia/output",
         "version": "1.76.0"
     },
     {
-        "name": "@theia/output",
+        "name": "@theia/ai-core",
         "version": "1.76.0"
     },
     {
@@ -66,15 +62,7 @@ globalThis.extensionInfo = [
         "version": "1.76.0"
     },
     {
-        "name": "@theia/terminal",
-        "version": "1.76.0"
-    },
-    {
-        "name": "@theia/userstorage",
-        "version": "1.76.0"
-    },
-    {
-        "name": "@theia/task",
+        "name": "@theia/ai-chat",
         "version": "1.76.0"
     },
     {
@@ -82,11 +70,11 @@ globalThis.extensionInfo = [
         "version": "1.76.0"
     },
     {
-        "name": "@theia/test",
+        "name": "@theia/editor-preview",
         "version": "1.76.0"
     },
     {
-        "name": "@theia/debug",
+        "name": "@theia/userstorage",
         "version": "1.76.0"
     },
     {
@@ -94,7 +82,7 @@ globalThis.extensionInfo = [
         "version": "1.76.0"
     },
     {
-        "name": "@theia/ai-core",
+        "name": "@theia/ai-chat-ui",
         "version": "1.76.0"
     },
     {
@@ -106,6 +94,34 @@ globalThis.extensionInfo = [
         "version": "1.76.0"
     },
     {
+        "name": "@theia/terminal",
+        "version": "1.76.0"
+    },
+    {
+        "name": "@theia/ai-terminal",
+        "version": "1.76.0"
+    },
+    {
+        "name": "@theia/console",
+        "version": "1.76.0"
+    },
+    {
+        "name": "@theia/task",
+        "version": "1.76.0"
+    },
+    {
+        "name": "@theia/test",
+        "version": "1.76.0"
+    },
+    {
+        "name": "@theia/debug",
+        "version": "1.76.0"
+    },
+    {
+        "name": "@theia/keymaps",
+        "version": "1.76.0"
+    },
+    {
         "name": "@theia/bulk-edit",
         "version": "1.76.0"
     },
@@ -114,7 +130,7 @@ globalThis.extensionInfo = [
         "version": "1.76.0"
     },
     {
-        "name": "@theia/editor-preview",
+        "name": "@theia/messages",
         "version": "1.76.0"
     },
     {
@@ -143,6 +159,18 @@ globalThis.extensionInfo = [
     },
     {
         "name": "@theia/plugin-ext",
+        "version": "1.76.0"
+    },
+    {
+        "name": "@theia/getting-started",
+        "version": "1.76.0"
+    },
+    {
+        "name": "@theia/ai-ide",
+        "version": "1.76.0"
+    },
+    {
+        "name": "@theia/ai-openai",
         "version": "1.76.0"
     },
     {

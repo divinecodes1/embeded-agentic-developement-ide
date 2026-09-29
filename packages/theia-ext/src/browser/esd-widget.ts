@@ -3,8 +3,9 @@ import { AbstractViewContribution, BaseWidget, type FrontendApplicationContribut
   OpenerService, open } from "@theia/core/lib/browser";
 import URI from "@theia/core/lib/common/uri";
 import { EsdService } from "../common/esd-service";
-import { AGENT_DEFINITIONS, worstSeverity,
-  type AgentId, type AgentRunResult, type ProposalPhase, type StagedProposal } from "@esd-ai/core";
+import { AGENT_DEFINITIONS, ASSIST_DEFINITIONS, worstSeverity,
+  type AgentId, type AgentRunResult, type AssistKind,
+  type ProposalPhase, type StagedProposal } from "@esd-ai/core";
 import type { ReviewResult } from "../common/esd-service";
 
 @injectable()
@@ -74,10 +75,38 @@ export class EsdWidget extends BaseWidget {
     this.button(runAgent, 'Run agent', async () => {
       this.showAgentRun(await this.service.runAgent(agent.value as AgentId, request.value));
     });
+    // Evidence-seeded assistance: the named tool runs first and the model is
+    // given its real output, so these address measured findings.
+    const assistLabel = document.createElement('label');
+    assistLabel.textContent = 'Assisted task';
+    const assist = document.createElement('select');
+    assist.setAttribute('aria-label', 'Assisted task');
+    const assistHint = document.createElement('p');
+    assistHint.style.cssText = 'margin:6px 0;opacity:0.8';
+    for (const definition of Object.values(ASSIST_DEFINITIONS)) {
+      const option = document.createElement('option');
+      option.value = definition.kind;
+      option.textContent = definition.displayName
+        + (definition.phase ? ' (' + definition.phase + ')' : ' (pick a phase above)');
+      assist.append(option);
+    }
+    const describeAssist = () => {
+      const chosen = ASSIST_DEFINITIONS[assist.value as AssistKind];
+      assistHint.textContent = chosen.description + ' Evidence from ' + chosen.evidenceTool + '.';
+    };
+    assist.addEventListener('change', describeAssist);
+    describeAssist();
+    assistLabel.append(assist);
+    const runAssist = document.createElement('div');
+    this.button(runAssist, 'Gather evidence and propose fix', async () => {
+      const chosen = ASSIST_DEFINITIONS[assist.value as AssistKind];
+      this.showAgentRun(await this.service.assist(assist.value as AssistKind,
+        request.value, chosen.phase ? undefined : phase.value as ProposalPhase));
+    });
     this.statusLine.setAttribute('role','status'); this.statusLine.setAttribute('aria-live','polite');
     this.output.setAttribute('aria-label','Verification results');
     this.node.append(heading,intro,trust,controls,label,request,propose,
-      agentLabel,runAgent,this.statusLine,this.output);
+      agentLabel,runAgent,assistLabel,assistHint,runAssist,this.statusLine,this.output);
     void this.service.status().then(s => { this.statusLine.textContent = `Workspace: ${s.workspace} · Model: ${s.model}`; })
       .catch(e => { this.statusLine.textContent = String(e); });
   }
