@@ -28,7 +28,10 @@ test('docker compose provides a non-root web service with health checks', () => 
   assert.match(composeText, /user:\s*["']?1000:1000["']?/);
   assert.match(composeText, /3000:3000/);
   assert.match(composeText, /healthcheck:/);
-  assert.match(composeText, /curl|wget|nc/);
+  // node, not curl/wget/nc: the slim runtime image has none of those, so a
+  // shell probe exits 127 and the service can never become healthy.
+  assert.match(composeText, /test:\s*\["CMD", "node"/);
+  assert.doesNotMatch(composeText, /CMD-SHELL[^\]]*3000/);
 });
 
 test('web agent uses the OpenAI API configuration', () => {
@@ -75,4 +78,63 @@ test('evaluation task corpus includes at least 30 M2 tasks', () => {
   assert.ok(tasks.length >= 30, `Expected at least 30 task files, found ${tasks.length}`);
   const all = tasks.map((name) => readJson(path.join('eval', 'tasks', name)));
   assert.ok(all.every((task) => task.id && task.suite && task.prompt && task.expected));
+});
+
+// The portal has no toolchain of its own: every action in the ESD AI workbench
+// is an authenticated call to the MCP gateway. These cover the wiring that
+// makes `docker compose up` a working portal rather than an empty shell.
+
+test('compose runs the MCP gateway from the toolchain image', () => {
+  const composeText = readYamlText('docker-compose.yml');
+  assert.match(composeText, /^\s{2}mcp:/m);
+  assert.match(composeText, /dockerfile:\s*toolchain\/Dockerfile/);
+  assert.match(composeText, /target:\s*gateway/);
+
+  const dockerfile = fs.readFileSync(path.join(root, 'toolchain/Dockerfile'), 'utf8');
+  assert.match(dockerfile, /FROM ceedling AS gateway/);
+  assert.match(dockerfile, /CMD \["python3", "-m", "esd_mcp_pipeline\.http"\]/);
+  assert.match(dockerfile, /healthz/i);
+  assert.match(dockerfile, /EXPOSE 8090/);
+});
+
+test('the web backend is pointed at the gateway with a required token', () => {
+  const composeText = readYamlText('docker-compose.yml');
+  assert.match(composeText, /ESD_MCP_URL:\s*http:\/\/mcp:8090\/mcp/);
+  // `:?` makes compose fail fast instead of starting a portal whose every
+  // button would fail on a missing token.
+  assert.match(composeText, /ESD_MCP_TOKEN:\s*\$\{ESD_MCP_TOKEN:\?/);
+  assert.doesNotMatch(composeText, /ESD_MCP_TOKEN:\s*\$\{ESD_MCP_TOKEN:-/);
+  // The gateway must accept the Host header the web backend will send.
+  assert.match(composeText, /ESD_MCP_HOSTS:.*\bmcp:8090\b/);
+});
+
+test('both services see the project at one identical path', () => {
+  const composeText = readYamlText('docker-compose.yml');
+  const roots = [...composeText.matchAll(/ESD_WORKSPACE_ROOT:\s*(\S+)/g)].map((m) => m[1]);
+  assert.equal(roots.length, 2, 'both the gateway and the web backend must set ESD_WORKSPACE_ROOT');
+  assert.equal(roots[0], roots[1], 'the workbench sends the path it sees to the gateway');
+  const mounts = [...composeText.matchAll(/-\s*\$\{ESD_PROJECT:-[^}]+\}:(\/\S+?)(?::\w+)?$/gm)].map((m) => m[1]);
+  assert.equal(mounts.length, 2);
+  assert.ok(mounts.every((m) => m === roots[0]), 'the project must be mounted at ESD_WORKSPACE_ROOT');
+});
+
+test('the gateway is not reachable from outside the compose network', () => {
+  const composeText = readYamlText('docker-compose.yml');
+  assert.doesNotMatch(composeText, /["']?8090:8090["']?/);
+  assert.match(composeText, /depends_on:\s*\n\s*mcp:\s*\n\s*condition:\s*service_healthy/);
+});
+
+test('the Docker socket is confined to the opt-in proposals overlay', () => {
+  assert.doesNotMatch(readYamlText('docker-compose.yml'), /docker\.sock/);
+  assert.ok(fileExists('docker-compose.proposals.yml'));
+  const overlay = readYamlText('docker-compose.proposals.yml');
+  assert.match(overlay, /\/var\/run\/docker\.sock:\/var\/run\/docker\.sock/);
+  assert.match(overlay, /ESD_HOST_WORKSPACE:\s*\$\{ESD_PROJECT_ABS:\?/);
+});
+
+test('the example env file documents the required token', () => {
+  const env = readYamlText('.env.example');
+  assert.match(env, /ESD_MCP_TOKEN=/);
+  assert.match(env, /ESD_PROJECT=/);
+  assert.match(env, /secrets\.token_urlsafe/);
 });

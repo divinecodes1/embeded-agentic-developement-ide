@@ -110,6 +110,25 @@ def stage_proposal(workspace: str, phase: str, changes: list[dict], model: str, 
     return report
 
 
+def _mount_source(path: Path) -> str:
+    """Host path for a bind mount, which the daemon — not this process — resolves.
+
+    When the gateway itself runs in a container (docker-compose.proposals.yml),
+    the staged workspace is visible here under ESD_WORKSPACE_ROOT but the daemon
+    only knows the host path given by ESD_HOST_WORKSPACE. Unset: paths already
+    are host paths and are used unchanged.
+    """
+    host_root = os.environ.get("ESD_HOST_WORKSPACE")
+    container_root = os.environ.get("ESD_WORKSPACE_ROOT")
+    if not host_root or not container_root:
+        return str(path)
+    root = Path(container_root).resolve()
+    if not path.resolve().is_relative_to(root):
+        raise ValueError("Staged workspace is outside the configured workspace root")
+    relative = path.resolve().relative_to(root).as_posix()
+    return host_root.rstrip("/\\") + ("/" + relative if relative else "")
+
+
 def verify_proposal(workspace: str, proposal_id: str) -> dict:
     root = workspace_path(workspace)
     if not re.fullmatch(r"[a-f0-9]{32}", proposal_id):
@@ -129,7 +148,7 @@ def verify_proposal(workspace: str, proposal_id: str) -> dict:
     command = ["docker", "run", "--rm", "--network", "none", "--cap-drop", "ALL",
                "--security-opt", "no-new-privileges", "--read-only", "--pids-limit", "256",
                "--memory", "2g", "--cpus", "2", "--tmpfs", "/tmp:rw,noexec,nosuid,size=256m",
-               "--mount", f"type=bind,source={base/'workspace'},target=/workspace", "--workdir", "/workspace",
+               "--mount", f"type=bind,source={_mount_source(base/'workspace')},target=/workspace", "--workdir", "/workspace",
                image, "esd-pipeline", "run", "--workspace", "/workspace", "--profile", "M3", "--gates", *gates]
     proc = subprocess.run(command, capture_output=True, text=True, timeout=1800)
     evidence = base/"workspace/evidence/pipeline-latest.json"

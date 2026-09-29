@@ -85,6 +85,46 @@ RUN python3 -m pip install --no-cache-dir --break-system-packages \
  && esd-pipeline --help > /dev/null
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Stage 2b: MCP gateway  — the same tool layer over authenticated HTTP
+#
+# ESD AI Web (packages/app-browser) ships no compilers; its Theia backend calls
+# this gateway, which runs the gates in-process beside the toolchain. Built as
+# the `mcp` service in docker-compose.yml.
+# ─────────────────────────────────────────────────────────────────────────────
+FROM ceedling AS gateway
+
+ARG DOCKER_CLI_VERSION=27.5.1
+
+# esd-mcp-pipeline:verify_proposal starts a sibling toolchain container, so the
+# gateway needs the Docker client. Only the client: the daemon socket is mounted
+# by the opt-in docker-compose.proposals.yml overlay and by nothing else.
+RUN curl -fsSL "https://download.docker.com/linux/static/stable/x86_64/docker-${DOCKER_CLI_VERSION}.tgz" \
+      -o /tmp/docker.tgz \
+ && tar -xzf /tmp/docker.tgz -C /usr/local/bin --strip-components=1 docker/docker \
+ && rm /tmp/docker.tgz \
+ && docker --version
+
+# The mcp SDK already resolves a uvicorn; require one rather than pin a version,
+# so the gateway never downgrades a dependency the tool layer resolved itself.
+RUN python3 -m pip install --no-cache-dir --break-system-packages "uvicorn>=0.34" \
+ && python3 -c "import esd_mcp_pipeline.http, uvicorn"
+
+ENV ESD_MCP_BIND=0.0.0.0
+ENV PYTHONUNBUFFERED=1
+ENV HOME=/home/ubuntu
+
+# uid 1000 in ubuntu:24.04; docker-compose.yml pins the same uid on both services
+# so the bind-mounted workspace is writable from the web container as well.
+USER ubuntu
+WORKDIR /projects/workspace
+EXPOSE 8090
+
+HEALTHCHECK --interval=15s --timeout=5s --retries=10 --start-period=20s \
+  CMD curl -fsS http://127.0.0.1:8090/healthz > /dev/null || exit 1
+
+CMD ["python3", "-m", "esd_mcp_pipeline.http"]
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Stage 3: ESP-IDF v5.3 (minimal install — no examples, no docs)
 # ─────────────────────────────────────────────────────────────────────────────
 FROM ceedling AS esp-idf

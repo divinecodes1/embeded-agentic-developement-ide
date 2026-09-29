@@ -108,7 +108,10 @@ async def execute_gate(gid: str, workspace: str, config: dict, profile: str) -> 
                                 "compile_commands": args.get("compile_commands", "build/host")})
         return {**tidy, "analysis": {"misra": misra, "clang_tidy": tidy}}
     if gid == "G3":
-        return await call("esd_mcp_test", "run_unit_tests")
+        # Instrumented by default so G4 has fresh coverage data without a
+        # separate ceedling run; .esd-ai.json may set G3.coverage false.
+        return await call("esd_mcp_test", "run_unit_tests",
+                          {"coverage": args.get("coverage", True)})
     if gid == "G4":
         return await call("esd_mcp_coverage", "report")
     if gid == "G5":

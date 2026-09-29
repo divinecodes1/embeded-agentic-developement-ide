@@ -101,6 +101,7 @@ async def run_unit_tests(
     workspace: str,
     module: str | None = None,
     framework: str = "ceedling",
+    coverage: bool = False,
 ) -> str:
     """Run unit tests and return a Gate G3 result."""
     t0 = time.monotonic()
@@ -114,7 +115,12 @@ async def run_unit_tests(
     if framework == "ceedling":
         if not shutil.which("ceedling"):
             return json.dumps({"status": "error", "summary": "ceedling not found in PATH"})
-        target = f"test:{module}" if module else "test:all"
+        # gcov:all runs the same tests under instrumentation, so a single
+        # Ceedling run produces both the JUnit report G3 reads and the .gcda
+        # data G4 needs. The pipeline asks for it; a direct call keeps the
+        # cheaper uninstrumented run.
+        suite = "gcov" if coverage else "test"
+        target = f"{suite}:{module}" if module else f"{suite}:all"
         proc = subprocess.run(
             ["ceedling", target],
             cwd=workspace, capture_output=True, text=True, timeout=300,

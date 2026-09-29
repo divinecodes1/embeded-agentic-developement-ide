@@ -85,3 +85,62 @@ def test_stale_proposal_is_rejected(tmp_path):
     with pytest.raises(ValueError, match="changed"):
         proposals.stage_proposal(str(tmp_path), "code", [{"path": "src/value.c", "content": "int x;"}],
                                   "model", "version", "prompt", before)
+
+def test_mount_source_is_unchanged_without_a_containerised_gateway(tmp_path, monkeypatch):
+    monkeypatch.delenv("ESD_HOST_WORKSPACE", raising=False)
+    monkeypatch.setenv("ESD_WORKSPACE_ROOT", str(tmp_path))
+    assert proposals._mount_source(tmp_path / "evidence") == str(tmp_path / "evidence")
+
+def test_mount_source_maps_the_staged_workspace_onto_the_host(tmp_path, monkeypatch):
+    staged = tmp_path / "evidence" / "proposals" / "abc" / "workspace"
+    staged.mkdir(parents=True)
+    monkeypatch.setenv("ESD_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("ESD_HOST_WORKSPACE", "/host/project/")
+    assert proposals._mount_source(staged) == "/host/project/evidence/proposals/abc/workspace"
+
+def test_mount_source_refuses_a_path_outside_the_workspace_root(tmp_path, monkeypatch):
+    outside = tmp_path.parent / "elsewhere"
+    outside.mkdir(exist_ok=True)
+    monkeypatch.setenv("ESD_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("ESD_HOST_WORKSPACE", "/host/project")
+    with pytest.raises(ValueError):
+        proposals._mount_source(outside)
+
+@pytest.mark.asyncio
+async def test_g3_requests_instrumented_tests_so_g4_has_data(tmp_path, monkeypatch):
+    """G4 reads .gcda that only an instrumented run produces, and nothing else
+    in the portal path runs Ceedling — so G3 must ask for coverage itself."""
+    seen = {}
+    async def record(module, name, arguments):
+        seen[name] = arguments
+        return {"status": "pass", "summary": "fixture"}
+    monkeypatch.setattr(pipeline, "call_tool", record)
+    await pipeline.execute_gate("G3", str(tmp_path), {}, "M1")
+    assert seen["run_unit_tests"]["coverage"] is True
+
+@pytest.mark.asyncio
+async def test_g3_coverage_can_be_turned_off_per_workspace(tmp_path, monkeypatch):
+    seen = {}
+    async def record(module, name, arguments):
+        seen[name] = arguments
+        return {"status": "pass", "summary": "fixture"}
+    monkeypatch.setattr(pipeline, "call_tool", record)
+    await pipeline.execute_gate("G3", str(tmp_path), {"G3": {"coverage": False}}, "M1")
+    assert seen["run_unit_tests"]["coverage"] is False
+
+@pytest.mark.asyncio
+async def test_unit_tests_select_the_ceedling_suite_from_coverage(tmp_path, monkeypatch):
+    from esd_mcp_test import server as test_server
+    calls = []
+    monkeypatch.setattr(test_server.shutil, "which", lambda name: "/usr/bin/" + name)
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        class R:
+            returncode, stdout, stderr = 0, "", ""
+        return R()
+    monkeypatch.setattr(test_server.subprocess, "run", fake_run)
+    await test_server.run_unit_tests(workspace=str(tmp_path), framework="ceedling", coverage=True)
+    await test_server.run_unit_tests(workspace=str(tmp_path), framework="ceedling")
+    # tool_version() also shells out to `ceedling --version`; keep the suite runs.
+    suites = [c[1] for c in calls if len(c) > 1 and c[1].startswith(("gcov:", "test:"))]
+    assert suites == ["gcov:all", "test:all"]

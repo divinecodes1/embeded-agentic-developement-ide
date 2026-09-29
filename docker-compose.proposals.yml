@@ -1,0 +1,22 @@
+# Opt-in overlay: lets the portal's "Generate and verify proposal" flow run.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.proposals.yml up
+#
+# Verification runs each staged proposal in a throwaway, network-less toolchain
+# container, which the gateway starts as a sibling through the host daemon. That
+# requires the Docker socket, and a process holding that socket can do anything
+# the host's Docker daemon can do — so this is separate from the default stack
+# and belongs only on a machine you would already trust with `docker run`.
+#
+# Build the verification image first:
+#   docker build -f toolchain/Dockerfile --target ceedling -t esd-ai-toolchain:0.1.0 .
+#
+# ESD_PROJECT_ABS must be the project's path *on the host*, because the daemon
+# resolves the bind mount there, not inside the gateway container. For example:
+#   ESD_PROJECT_ABS=/home/you/esd-ai/examples/esp32-sensor-logger
+services:
+  mcp:
+    environment:
+      ESD_HOST_WORKSPACE: ${ESD_PROJECT_ABS:?Set ESD_PROJECT_ABS to the absolute host path of the project mounted at /projects/workspace}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock

@@ -58,6 +58,14 @@ pnpm install
 pnpm build
 ```
 
+Or run the browser portal without a local toolchain — see
+[ESD AI Web](#esd-ai-web):
+
+```bash
+cp .env.example .env            # then set ESD_MCP_TOKEN
+docker compose up -d --wait     # http://127.0.0.1:3000
+```
+
 See [docs/design/](docs/design/) for the full design plan and
 [docs/adr/](docs/adr/) for architecture decisions.
 
@@ -121,6 +129,51 @@ python -m eval.runner run --suite all --save --check-baseline
 30 tasks across SWE.1–SWE.3, the M1 gates and the M2 web product, each driving the
 real MCP tools. A >2% score regression in any suite blocks the merge. See
 [eval/README.md](eval/README.md).
+
+### ESD AI Web
+
+```bash
+cp .env.example .env            # then set ESD_MCP_TOKEN (see the file)
+docker compose up -d --wait     # open http://127.0.0.1:3000
+```
+
+Two services. `mcp` holds the toolchain and serves the same MCP tools over
+authenticated HTTP; `esd-ai-web` is the Theia portal and ships no compilers of
+its own. The portal reaches the gateway only across the compose network with a
+bearer token — port 8090 is never published to the host, and requests without
+the token get 401, requests from an unexpected origin 403.
+
+Both services mount the project from `ESD_PROJECT` at `/projects/workspace`,
+the same path in each, because the workbench sends the workspace path it sees
+to the gateway. The gateway mounts it read-write (gates write `build/` and
+`evidence/`); the portal read-only.
+
+*Run M1 gates* needs no preparation: G3 runs the unit tests under instrumentation
+(`ceedling gcov:all`), so the one run produces both the JUnit report G3 reads and
+the coverage data G4 needs. Set `G3.coverage` to `false` in `.esd-ai.json` for the
+cheaper uninstrumented run when G4 is not in the profile.
+
+Both containers run as uid 1000. A `build/` directory left behind by an earlier
+`docker run` as root, or configured at a different mount path, will block the
+gateway with permission or stale-`CMakeCache.txt` errors; remove it and rerun:
+
+```bash
+docker run --rm -v "$PWD/examples/esp32-sensor-logger:/w" alpine rm -rf /w/build
+```
+
+*Generate and verify proposal* additionally needs `OPENAI_API_KEY` and the
+opt-in overlay, because verification runs each staged proposal in a throwaway
+toolchain container that the gateway starts through the host Docker daemon:
+
+```bash
+docker build -f toolchain/Dockerfile --target ceedling -t esd-ai-toolchain:0.1.0 .
+ESD_PROJECT_ABS=$PWD/examples/esp32-sensor-logger \
+  docker compose -f docker-compose.yml -f docker-compose.proposals.yml up -d --wait
+```
+
+That overlay mounts the Docker socket, which grants the gateway everything the
+host daemon can do. It is deliberately separate from the default stack; leave it
+off unless you would already trust that machine with `docker run`.
 
 ### OpenAI agent configuration
 

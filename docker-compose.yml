@@ -1,4 +1,48 @@
+# ESD AI Web — the browser portal and the tool layer it calls.
+#
+#   1. cp .env.example .env   and set ESD_MCP_TOKEN (see that file)
+#   2. docker compose up --build
+#   3. open http://127.0.0.1:3000
+#
+# `mcp` holds the compilers and runs the gates; `esd-ai-web` holds no toolchain
+# and reaches the gateway only over the internal network with a bearer token.
+# Both mount the same project at the same path, because the workbench sends the
+# workspace path it sees to the gateway.
+name: esd-ai
+
 services:
+  mcp:
+    image: esd-ai-mcp:0.1.0
+    build:
+      context: .
+      dockerfile: toolchain/Dockerfile
+      target: gateway
+    user: "1000:1000"
+    environment:
+      ESD_MCP_TOKEN: ${ESD_MCP_TOKEN:?Set ESD_MCP_TOKEN to a random secret of at least 32 characters — see .env.example}
+      ESD_WORKSPACE_ROOT: /projects/workspace
+      ESD_MCP_BIND: 0.0.0.0
+      ESD_MCP_HOSTS: mcp:8090,127.0.0.1:8090,localhost:8090
+      ESD_MCP_ORIGINS: http://127.0.0.1:3000,http://localhost:3000
+      ESD_TOOLCHAIN_IMAGE: ${ESD_TOOLCHAIN_IMAGE:-esd-ai-toolchain:0.1.0}
+      ESD_USER: ${ESD_USER:-esd-web}
+    volumes:
+      - ${ESD_PROJECT:-./examples/esp32-sensor-logger}:/projects/workspace:rw
+    # Deliberately not published to the host: the gateway is reachable only
+    # from the web backend on the compose network.
+    expose:
+      - "8090"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8090/healthz >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=512m
+      - /home/ubuntu:rw,nosuid,size=64m
+
   esd-ai-web:
     image: esd-ai-web:0.1.0
     build:
@@ -6,17 +50,28 @@ services:
       dockerfile: packages/app-browser/Dockerfile.web
     user: "1000:1000"
     working_dir: /workspace/packages/app-browser
+    depends_on:
+      mcp:
+        condition: service_healthy
     ports:
       - "3000:3000"
     environment:
       THEIA_HOST: 0.0.0.0
       ESD_TRUSTED_WORKSPACE: "true"
       ESD_MCP_HTTP: "true"
+      ESD_WORKSPACE_ROOT: /projects/workspace
+      ESD_MCP_URL: http://mcp:8090/mcp
+      ESD_MCP_TOKEN: ${ESD_MCP_TOKEN:?Set ESD_MCP_TOKEN to a random secret of at least 32 characters — see .env.example}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-astra}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+    volumes:
+      # Read-only: the portal renders evidence and patches, the gateway writes them.
+      - ${ESD_PROJECT:-./examples/esp32-sensor-logger}:/projects/workspace:ro
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/ >/dev/null || wget -q -O /dev/null http://127.0.0.1:3000/ || nc -z 127.0.0.1 3000"]
+      # node only: the slim runtime image carries no curl, wget or nc, so a
+      # shell probe exits 127 and the portal never reports healthy.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
       timeout: 5s
       retries: 10
