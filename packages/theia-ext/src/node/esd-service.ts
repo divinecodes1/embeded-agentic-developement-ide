@@ -9,6 +9,25 @@ import { parseModelProposal, parseModelReview, proposalInstructions, reviewInstr
   type ProposalPhase, type StagedProposal } from "@esd-ai/core";
 import type { EsdService, ReviewResult } from "../common/esd-service";
 
+interface OpenAiError { message?: string; type?: string; code?: string }
+
+/** OpenAI explains every refusal in the body; the status alone is not actionable. */
+export function openAiFailure(status: number, model: string, error?: OpenAiError): string {
+  const detail = error?.message?.trim().replace(/\.$/, "");
+  const suffix = detail ? `: ${detail}` : "";
+  if (status === 429) {
+    return error?.code === "insufficient_quota"
+      ? "OpenAI has no quota left on this account" + suffix +
+        ". Add credit or use another key — retrying will not help."
+      : "OpenAI rate limit reached" + suffix + ". Wait for the limit to reset and try again.";
+  }
+  if (status === 401 || status === 403) {
+    return `OpenAI rejected the API key (${status})${suffix}. Check OPENAI_API_KEY; a revoked or rotated key fails this way.`;
+  }
+  if (status === 404) return `OpenAI does not recognise the model "${model}"${suffix}. Set OPENAI_MODEL to a model this key can use.`;
+  return `OpenAI request failed (${status})${suffix}`;
+}
+
 @injectable()
 export class EsdServiceImpl implements EsdService {
   private busy = false;
@@ -33,7 +52,7 @@ export class EsdServiceImpl implements EsdService {
     return { apiKey, model, endpoint };
   }
   private async requestModel(config: { apiKey: string; model: string; endpoint: URL },
-    instructions: string, request: unknown): Promise<{ text: string; model: string }> {
+    instructions: string, request: unknown, attempt = 0): Promise<{ text: string; model: string }> {
     const response = await fetch(new URL("responses", `${config.endpoint.toString()}/`), {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(300000),
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.apiKey}` },
@@ -43,10 +62,20 @@ export class EsdServiceImpl implements EsdService {
       ] })
     });
     const raw = await response.json().catch(() => ({})) as {
-      model?: string; output_text?: string;
+      model?: string; output_text?: string; error?: OpenAiError;
       output?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
     };
-    if (!response.ok) throw new Error(`OpenAI request failed (${response.status})`);
+    if (!response.ok) {
+      // A rate limit clears on its own, so wait once and retry; a spent quota,
+      // a bad key or an unknown model never will, so surface those immediately.
+      if (response.status === 429 && raw.error?.code !== "insufficient_quota" && attempt < 2) {
+        const after = Number(response.headers.get("retry-after"));
+        const wait = Number.isFinite(after) && after > 0 ? Math.min(after, 60) * 1000 : 2000 * (attempt + 1);
+        await new Promise(resolve => setTimeout(resolve, wait));
+        return this.requestModel(config, instructions, request, attempt + 1);
+      }
+      throw new Error(openAiFailure(response.status, config.model, raw.error));
+    }
     const text = raw.output_text ?? raw.output?.flatMap(item => item.content ?? [])
       .filter(item => item.type === "output_text").map(item => item.text ?? "").join("") ?? "";
     if (!text.trim()) throw new Error("OpenAI response did not contain proposal text");
