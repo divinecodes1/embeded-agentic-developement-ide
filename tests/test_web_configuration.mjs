@@ -138,3 +138,47 @@ test('the example env file documents the required token', () => {
   assert.match(env, /ESD_PROJECT=/);
   assert.match(env, /secrets\.token_urlsafe/);
 });
+
+test('every read-only service has a writable, correctly-owned HOME', () => {
+  // Theia creates ~/.theia at startup. With read_only: true and no tmpfs for
+  // HOME the backend died on "EROFS ... mkdir '/home/node/.theia'" and the
+  // browser hung on the loading screen while still reporting healthy, because
+  // the HTTP listener was already up when the exception fired.
+  const composeText = readYamlText('docker-compose.yml');
+  const homeMounts = composeText.match(/- \/home\/[a-z]+:[^\n]+/g) ?? [];
+  assert.equal(homeMounts.length, 2, 'both services must mount a writable HOME');
+  for (const mount of homeMounts) {
+    assert.match(mount, /\brw\b/, `${mount} must be writable`);
+    // Docker special-cases only /tmp to mode 1777; any other tmpfs mounts
+    // root-owned 0755, so uid 1000 gets EACCES unless ownership is stated.
+    assert.match(mount, /uid=1000/, `${mount} must be owned by the container user`);
+    assert.match(mount, /gid=1000/, `${mount} must be owned by the container group`);
+  }
+});
+
+test('every Theia package the generated entry points load is a declared dependency', () => {
+  // pnpm's strict node_modules exposes only *declared* dependencies, but Theia's
+  // generator emits frontend modules for transitive @theia packages too. esbuild
+  // cannot resolve those, so it leaves a __require shim that throws
+  // "Dynamic require of X is not supported" the moment the workbench boots —
+  // a blank loading screen with the failure visible only in the browser console.
+  const pkg = readJson('packages/app-browser/package.json');
+  const declared = new Set(Object.keys(pkg.dependencies ?? {}));
+  const generated = [
+    'packages/app-browser/src-gen/frontend/index.js',
+    'packages/app-browser/src-gen/backend/main.js',
+    'packages/app-browser/src-gen/backend/server.js',
+  ].filter(fileExists);
+  assert.ok(generated.length > 0, 'generated entry points must be committed');
+
+  const referenced = new Set();
+  for (const rel of generated) {
+    const text = fs.readFileSync(path.join(root, rel), 'utf8');
+    for (const m of text.matchAll(/require\(['"](@theia\/[^/'"]+)/g)) {
+      referenced.add(m[1]);
+    }
+  }
+  const undeclared = [...referenced].filter((name) => !declared.has(name)).sort();
+  assert.deepEqual(undeclared, [],
+    `undeclared @theia dependencies would throw at runtime: ${undeclared.join(', ')}`);
+});

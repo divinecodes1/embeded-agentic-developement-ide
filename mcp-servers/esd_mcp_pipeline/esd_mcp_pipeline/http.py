@@ -11,7 +11,8 @@ from esd_mcp_common import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.responses import JSONResponse
 
-MODULES = ["build", "analyze", "test", "coverage", "trace", "reqs", "docs", "pipeline"]
+MODULES = ["build", "analyze", "test", "coverage", "trace", "reqs", "docs",
+           "pipeline", "sim", "hil"]
 
 
 class AccessBoundary:

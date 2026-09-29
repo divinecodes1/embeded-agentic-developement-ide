@@ -1,5 +1,9 @@
 /** Shared host-neutral proposal contract. Models suggest files; hosts own verification and review. */
-export type ProposalPhase = "code" | "unittest" | "swrq" | "swa" | "design";
+export type ProposalPhase = "code" | "unittest" | "swrq" | "swa" | "design" | "itest" | "qtest";
+/** Read-only phases produce findings, never file changes, so they never stage a proposal. */
+export type ReviewPhase = "review";
+export const PROPOSAL_PHASES: readonly ProposalPhase[] =
+  ["swrq", "swa", "design", "code", "unittest", "itest", "qtest"] as const;
 export interface ProposedFile { path: string; content: string; }
 export interface ModelProposal { summary: string; changes: ProposedFile[]; }
 export interface StagedProposal {
@@ -12,7 +16,7 @@ export interface StagedProposal {
   reviewer: null; decision: null;
 }
 
-export const PROPOSAL_PROMPT_VERSION = "esd-proposal@1.0.0";
+export const PROPOSAL_PROMPT_VERSION = "esd-proposal@1.1.0";
 
 export function proposalInstructions(phase: ProposalPhase): string {
   return `You are the ESD AI ${phase} agent. Propose a minimal, complete change set.
@@ -22,6 +26,10 @@ Never approve, merge or baseline an artifact. Preserve every approved need uncha
 Never edit configuration, scripts, workflows, dependencies, HAL interface headers or paths outside the phase scope.
 Only /code may modify src/*.c and src/*.h; only /unittest may modify tests/unit/*.c.
 /swrq writes needs/software_requirements.rst; /swa writes needs/architecture.rst; /design writes needs/design.rst and C header declarations.
+/itest writes tests/integration/*.c and needs/integration_tests.rst; /qtest writes tests/qualification/*.c and needs/qualification_tests.rst.
+Integration tests carry @verifies SWA_ID and declare IT_ need items that verify the architecture they exercise.
+Qualification tests carry @verifies SHUC_ID and declare QT_ need items that verify stakeholder use cases end to end.
+You may never write tests/integration/scenarios/: those scripts are executed by the simulation runner.
 Use standard sphinx-needs directives with explicit :id:, :status:, :author:, :version: and typed upward links.
 SWRQ derives_from SHUC, SWA satisfies SWRQ, DD refines SWA, UT verifies DD. Use measurable SHALL requirements.
 C must be C11, fixed-width types, no malloc, recursion, goto or undefined behavior, explicit bounds and error handling.

@@ -1,9 +1,21 @@
-import type { ProposalPhase, StagedProposal } from "@esd-ai/core";
+import type { ModelReview, ProposalPhase, StagedProposal } from "@esd-ai/core";
 export const ESD_SERVICE_PATH = "/services/esd-ai";
 export const EsdService = Symbol("EsdService");
+
+export interface ReviewResult extends ModelReview {
+  model: string;
+  modelVersion: string;
+  promptId: string;
+  sourceHash: string;
+  /** A review never decides a verdict; a human does. */
+  reviewer: null;
+  decision: null;
+}
+
 export interface EsdService {
   status(): Promise<{ workspace: string; model: string; configured: boolean }>;
   gates(profile: "M1" | "M3"): Promise<Record<string, unknown>>;
   trace(): Promise<Record<string, unknown>>;
   propose(phase: ProposalPhase, prompt: string): Promise<StagedProposal>;
+  review(prompt: string): Promise<ReviewResult>;
 }

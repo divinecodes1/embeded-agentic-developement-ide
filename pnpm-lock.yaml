@@ -196,6 +196,24 @@ importers:
       '@parcel/watcher-win32-x64':
         specifier: 2.6.0
         version: 2.6.0
+      '@theia/ai-core':
+        specifier: 1.76.0
+        version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)
+      '@theia/ai-core-ui':
+        specifier: 1.76.0
+        version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)
+      '@theia/ai-mcp':
+        specifier: 1.76.0
+        version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)(zod@3.25.76)
+      '@theia/bulk-edit':
+        specifier: 1.76.0
+        version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)
+      '@theia/callhierarchy':
+        specifier: 1.76.0
+        version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)
+      '@theia/console':
+        specifier: 1.76.0
+        version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)
       '@theia/core':
         specifier: 1.76.0
         version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)
@@ -205,6 +223,12 @@ importers:
       '@theia/editor':
         specifier: 1.76.0
         version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)
+      '@theia/editor-preview':
+        specifier: 1.76.0
+        version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)
+      '@theia/file-search':
+        specifier: 1.76.0
+        version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)
       '@theia/filesystem':
         specifier: 1.76.0
         version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)
@@ -223,6 +247,15 @@ importers:
       '@theia/navigator':
         specifier: 1.76.0
         version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)
+      '@theia/notebook':
+        specifier: 1.76.0
+        version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)
+      '@theia/outline-view':
+        specifier: 1.76.0
+        version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)
+      '@theia/output':
+        specifier: 1.76.0
+        version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)
       '@theia/plugin-ext':
         specifier: 1.76.0
         version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)(zod@3.25.76)
@@ -235,9 +268,36 @@ importers:
       '@theia/process':
         specifier: 1.76.0
         version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)
+      '@theia/scm':
+        specifier: 1.76.0
+        version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)
+      '@theia/search-in-workspace':
+        specifier: 1.76.0
+        version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)
+      '@theia/task':
+        specifier: 1.76.0
+        version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)
+      '@theia/telemetry':
+        specifier: 1.76.0
+        version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)
       '@theia/terminal':
         specifier: 1.76.0
         version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)
+      '@theia/test':
+        specifier: 1.76.0
+        version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)
+      '@theia/timeline':
+        specifier: 1.76.0
+        version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)
+      '@theia/typehierarchy':
+        specifier: 1.76.0
+        version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)
+      '@theia/userstorage':
+        specifier: 1.76.0
+        version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)
+      '@theia/variable-resolver':
+        specifier: 1.76.0
+        version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)
       '@theia/vsx-registry':
         specifier: 1.76.0
         version: 1.76.0(debug@4.4.3(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)(zod@3.25.76)

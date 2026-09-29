@@ -1,8 +1,9 @@
 import { injectable } from "@theia/core/shared/inversify";
 import * as fs from "node:fs";
-import { parseModelProposal, proposalInstructions, PROPOSAL_PROMPT_VERSION,
+import { parseModelProposal, parseModelReview, proposalInstructions, reviewInstructions,
+  PROPOSAL_PHASES, PROPOSAL_PROMPT_VERSION, REVIEW_PROMPT_VERSION,
   type ProposalPhase, type StagedProposal } from "@esd-ai/core";
-import type { EsdService } from "../common/esd-service";
+import type { EsdService, ReviewResult } from "../common/esd-service";
 
 @injectable()
 export class EsdServiceImpl implements EsdService {
@@ -28,12 +29,12 @@ export class EsdServiceImpl implements EsdService {
     return { apiKey, model, endpoint };
   }
   private async requestModel(config: { apiKey: string; model: string; endpoint: URL },
-    phase: ProposalPhase, request: unknown): Promise<{ text: string; model: string }> {
+    instructions: string, request: unknown): Promise<{ text: string; model: string }> {
     const response = await fetch(new URL("responses", `${config.endpoint.toString()}/`), {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(300000),
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.apiKey}` },
       body: JSON.stringify({ model: config.model, store: false, input: [
-        { role: "system", content: proposalInstructions(phase) },
+        { role: "system", content: instructions },
         { role: "user", content: JSON.stringify(request) }
       ] })
     });
@@ -79,8 +80,25 @@ export class EsdServiceImpl implements EsdService {
   async trace(): Promise<Record<string, unknown>> {
     return this.tool('trace__gap_report', { rules: ['R1','R2','R3','R4'] });
   }
+  /**
+   * Read-only review (SWE.4). It stages nothing and runs no gate, so it holds no
+   * lock and cannot alter the workspace. `code` context carries src/ plus needs/,
+   * which is what a review has to judge against.
+   */
+  async review(prompt: string): Promise<ReviewResult> {
+    if (!prompt.trim() || prompt.length > 20000) throw new Error('Invalid review request');
+    const config = this.openaiConfig();
+    const context = await this.tool('pipeline__collect_context', { phase: 'code' });
+    if (context.status !== 'pass') throw new Error(String(context.summary));
+    const generated = await this.requestModel(config, reviewInstructions(),
+      { request: prompt, context });
+    const parsed = parseModelReview(generated.text);
+    return { ...parsed, model: config.model, modelVersion: generated.model,
+      promptId: REVIEW_PROMPT_VERSION, sourceHash: String(context.sourceHash),
+      reviewer: null, decision: null };
+  }
   async propose(phase: ProposalPhase, prompt: string): Promise<StagedProposal> {
-    if (!['code','unittest','swrq','swa','design'].includes(phase) || !prompt.trim() || prompt.length > 20000) throw new Error('Invalid proposal request');
+    if (!PROPOSAL_PHASES.includes(phase) || !prompt.trim() || prompt.length > 20000) throw new Error('Invalid proposal request');
     if (this.busy) throw new Error('A proposal is already running for this workspace');
     const config = this.openaiConfig();
     this.busy = true;
@@ -90,7 +108,7 @@ export class EsdServiceImpl implements EsdService {
       let feedback = '';
       let staged: StagedProposal | undefined;
       for (let attempt = 0; attempt < 5; attempt++) {
-        const generated = await this.requestModel(config, phase,
+        const generated = await this.requestModel(config, proposalInstructions(phase),
           { request: prompt, context, gateFeedback: feedback });
         const proposal = parseModelProposal(generated.text);
         staged = await this.tool('pipeline__stage_changes', { phase, changes: proposal.changes, model: config.model,

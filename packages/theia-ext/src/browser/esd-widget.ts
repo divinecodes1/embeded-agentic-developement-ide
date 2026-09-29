@@ -3,7 +3,8 @@ import { AbstractViewContribution, BaseWidget, type FrontendApplicationContribut
   OpenerService, open } from "@theia/core/lib/browser";
 import URI from "@theia/core/lib/common/uri";
 import { EsdService } from "../common/esd-service";
-import type { ProposalPhase, StagedProposal } from "@esd-ai/core";
+import { worstSeverity, type ProposalPhase, type StagedProposal } from "@esd-ai/core";
+import type { ReviewResult } from "../common/esd-service";
 
 @injectable()
 export class EsdWidget extends BaseWidget {
@@ -37,7 +38,9 @@ export class EsdWidget extends BaseWidget {
     this.button(controls, 'Explore traceability', () => this.showTrace());
     const label = document.createElement('label'); label.textContent = 'Development phase';
     const phase = document.createElement('select'); phase.setAttribute('aria-label', 'Development phase');
-    for (const [value, text] of [['code','Coding'],['unittest','Unit tests'],['swrq','Requirements'],['swa','Architecture'],['design','Detailed design']]) {
+    for (const [value, text] of [['swrq','SWE.1 · Requirements'],['swa','SWE.2 · Architecture'],
+      ['design','SWE.3 · Detailed design'],['code','SWE.4 · Coding'],['unittest','SWE.4 · Unit tests'],
+      ['itest','SWE.5 · Integration tests'],['qtest','SWE.6 · Qualification tests']]) {
       const option = document.createElement('option'); option.value = value; option.textContent = text; phase.append(option);
     }
     label.append(phase);
@@ -45,9 +48,15 @@ export class EsdWidget extends BaseWidget {
     request.placeholder = 'Describe the change and the requirement or design IDs it addresses…';
     request.style.cssText = 'display:block;width:100%;min-height:100px;margin:12px 0;box-sizing:border-box';
     const propose = document.createElement('div');
+    propose.style.cssText = 'display:flex;gap:12px;flex-wrap:wrap';
     this.button(propose, 'Generate and verify proposal', async () => {
       const result = await this.service.propose(phase.value as ProposalPhase, request.value);
       this.showProposal(result);
+    });
+    // Review is read-only: it stages nothing and runs no gate, so it ignores the
+    // phase selector and never touches the workspace.
+    this.button(propose, 'Review workspace (read-only)', async () => {
+      this.showReview(await this.service.review(request.value));
     });
     this.statusLine.setAttribute('role','status'); this.statusLine.setAttribute('aria-live','polite');
     this.output.setAttribute('aria-label','Verification results');
@@ -87,6 +96,20 @@ export class EsdWidget extends BaseWidget {
     const summary = document.createElement('p'); summary.textContent = String(data.summary ?? '');
     const violations = (data.violations ?? []) as Array<{ rule: string; item_id: string; message: string }>;
     this.output.replaceChildren(heading,summary,this.table(['Rule','Artifact','Finding'], violations.map(v => [v.rule,v.item_id,v.message])));
+  }
+  private showReview(result: ReviewResult): void {
+    const heading = document.createElement('h2'); heading.textContent = 'Review findings';
+    const summary = document.createElement('p'); summary.textContent = result.summary;
+    const worst = worstSeverity(result.findings);
+    const note = document.createElement('p');
+    note.textContent = result.findings.length === 0
+      ? 'The model reported no findings. This is advisory only and is not a gate result.'
+      : `${result.findings.length} finding(s), most severe: ${worst}. Advisory only — `
+        + 'deterministic gates and a human reviewer decide whether this is acceptable.';
+    this.output.replaceChildren(heading, summary, note,
+      this.table(['Severity', 'Location', 'Rule', 'Finding', 'Suggestion'],
+        result.findings.map(f => [f.severity, `${f.path}:${f.line}`, f.rule || '—',
+          f.summary, f.suggestion])));
   }
   private showProposal(result: StagedProposal): void {
     const heading = document.createElement('h2'); heading.textContent = result.summary;

@@ -11,6 +11,19 @@ from .pipeline import run_pipeline
 
 app = MCPServer("esd-mcp-pipeline", version="0.1.0")
 
+# Context is capped at 200 KB, so each phase gets the tests it is responsible for
+# rather than every test in the project. needs/ and src/ are always included:
+# no phase can write a correct artifact without the requirement and design IDs.
+_PHASE_CONTEXT = {
+    "itest": ("needs", "src", "tests/integration"),
+    "qtest": ("needs", "src", "tests/qualification"),
+}
+
+
+def _context_dirs(phase: str) -> tuple[str, ...]:
+    return _PHASE_CONTEXT.get(phase, ("needs", "src", "tests/unit"))
+
+
 @app.tool()
 async def run_gates(workspace: str, profile: str = "M1", stop_on_failure: bool = True,
                     active_gates: list[str] | None = None) -> str:
@@ -37,7 +50,9 @@ async def collect_context(workspace: str, phase: str) -> str:
         raise ValueError("Unknown phase")
     files = []
     total = 0
-    for directory in ("needs", "src", "tests/unit"):
+    for directory in _context_dirs(phase):
+        if not (root/directory).is_dir():
+            continue
         for path in sorted((root/directory).rglob("*")):
             if path.is_file() and path.suffix in {".rst", ".c", ".h"}:
                 contained_path(root, path, must_exist=True)

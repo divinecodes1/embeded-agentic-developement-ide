@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import pathlib
+import re
 import shutil
 import subprocess
 import time
@@ -56,20 +58,64 @@ def _tool_versions() -> dict[str, str]:
     return versions
 
 
+# A cache created for a different source or binary directory can never be
+# reconfigured in place: CMake refuses before reading the preset. It happens
+# whenever the same checkout is configured both on the host and in a container,
+# which is the normal way the portal is used. The cache is regenerable, so
+# discard it and retry once rather than handing the user an unfixable gate.
+_STALE_CACHE = re.compile(
+    r"current CMakeCache\.txt directory (?P<dir>.+?)/CMakeCache\.txt is different"
+    r"|does not match the source \"(?P<src>.+?)\" used to generate cache"
+)
+
+
+def _discard_stale_cache(workspace: str, output: str) -> str | None:
+    """Delete a CMake cache that was generated elsewhere. Returns the dir, or None."""
+    match = _STALE_CACHE.search(output)
+    if not match:
+        return None
+    root = pathlib.Path(workspace).resolve()
+    reported = match.group("dir")
+    candidates = [pathlib.Path(reported)] if reported else []
+    # The "source does not match" variant names no binary dir; fall back to the
+    # preset's conventional location.
+    candidates.append(root / "build" / "host")
+    for candidate in candidates:
+        try:
+            binary_dir = candidate.resolve()
+        except OSError:
+            continue
+        if not binary_dir.is_relative_to(root) or binary_dir == root:
+            continue
+        cache = binary_dir / "CMakeCache.txt"
+        if not cache.exists():
+            continue
+        cache.unlink()
+        shutil.rmtree(binary_dir / "CMakeFiles", ignore_errors=True)
+        return str(binary_dir)
+    return None
+
+
 # ── Tools ─────────────────────────────────────────────────────────────────────
 
 @app.tool()
 async def configure(workspace: str, preset: str = "host-test") -> str:
     """Configure a CMake project using a named preset (Gate G1 prerequisite)."""
     t0 = time.monotonic()
+    recovered: str | None = None
     try:
         rc, stdout, stderr = _run(["cmake", "--preset", preset], cwd=workspace)
+        if rc != 0:
+            recovered = _discard_stale_cache(workspace, stdout + stderr)
+            if recovered:
+                rc, stdout, stderr = _run(["cmake", "--preset", preset], cwd=workspace)
     except Exception as exc:
         return json.dumps({"status": "error", "summary": str(exc)})
     duration = int((time.monotonic() - t0) * 1000)
+    note = f" (discarded a stale CMake cache in {recovered})" if recovered else ""
     result = GateResult(
         status="pass" if rc == 0 else "fail",
-        summary=f"cmake --preset {preset} {'succeeded' if rc == 0 else 'FAILED'}",
+        summary=f"cmake --preset {preset} {'succeeded' if rc == 0 else 'FAILED'}{note}",
         details=(stdout + stderr)[:4096],
         tool_versions=_tool_versions(),
         duration_ms=duration,

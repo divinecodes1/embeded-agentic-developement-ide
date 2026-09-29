@@ -47,3 +47,40 @@ async def test_clean_returns_valid_schema(tmp_path):
         result = await clean(workspace=str(tmp_path))
     data = json.loads(result)
     assert data["status"] in ("pass", "fail", "error")
+
+
+@pytest.mark.asyncio
+async def test_configure_discards_stale_cache_and_retries(tmp_path):
+    """A cache from another source dir is deleted and the preset retried once."""
+    binary_dir = tmp_path / "build" / "host"
+    (binary_dir / "CMakeFiles").mkdir(parents=True)
+    (binary_dir / "CMakeCache.txt").write_text("CMAKE_HOME_DIRECTORY:INTERNAL=/elsewhere\n")
+    stale = (
+        f"CMake Error: The current CMakeCache.txt directory {binary_dir.as_posix()}"
+        "/CMakeCache.txt is different than the directory /elsewhere/build/host "
+        "where CMakeCache.txt was created."
+    )
+    with patch("subprocess.run") as mock_run:
+        mock_run.side_effect = [
+            MagicMock(returncode=1, stdout="", stderr=stale),
+            MagicMock(returncode=0, stdout="-- Configuring done", stderr=""),
+        ] + [MagicMock(returncode=0, stdout="x 1.0", stderr="")] * 8
+        result = await configure(workspace=str(tmp_path), preset="host-test")
+    data = json.loads(result)
+    assert data["status"] == "pass"
+    assert "discarded a stale CMake cache" in data["summary"]
+    assert not (binary_dir / "CMakeCache.txt").exists()
+    assert not (binary_dir / "CMakeFiles").exists()
+
+
+@pytest.mark.asyncio
+async def test_configure_does_not_retry_on_an_ordinary_failure(tmp_path):
+    """Only the unrecoverable cache mismatch triggers the retry."""
+    with patch("subprocess.run") as mock_run:
+        mock_run.return_value = MagicMock(
+            returncode=1, stdout="", stderr="CMake Error: syntax error in CMakeLists.txt"
+        )
+        result = await configure(workspace=str(tmp_path), preset="host-test")
+    data = json.loads(result)
+    assert data["status"] == "fail"
+    assert "discarded" not in data["summary"]

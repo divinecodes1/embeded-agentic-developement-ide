@@ -41,7 +41,7 @@ services:
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=512m
-      - /home/ubuntu:rw,nosuid,size=64m
+      - /home/ubuntu:rw,nosuid,size=64m,uid=1000,gid=1000
 
   esd-ai-web:
     image: esd-ai-web:0.1.0
@@ -62,7 +62,7 @@ services:
       ESD_WORKSPACE_ROOT: /projects/workspace
       ESD_MCP_URL: http://mcp:8090/mcp
       ESD_MCP_TOKEN: ${ESD_MCP_TOKEN:?Set ESD_MCP_TOKEN to a random secret of at least 32 characters — see .env.example}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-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}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-astra}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
     volumes:
@@ -79,3 +79,10 @@ services:
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=256m
+      # Theia creates its config, logs and deployed plugins under $HOME. The
+      # image's own user is `esd`, but the `user:` override above runs the
+      # container as uid 1000 (`node`), so $HOME is /home/node - a path no
+      # layer made writable. Without this the backend dies at startup with
+      # "EROFS: read-only file system, mkdir '/home/node/.theia'" and the
+      # browser hangs on the loading screen forever.
+      - /home/node:rw,nosuid,size=128m,uid=1000,gid=1000

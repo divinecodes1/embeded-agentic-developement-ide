@@ -19,7 +19,16 @@ PHASE_PATHS = {
     "code": ("src/",), "unittest": ("tests/unit/",),
     "swrq": ("needs/software_requirements.rst",), "swa": ("needs/architecture.rst",),
     "design": ("needs/design.rst", "src/"),
+    "itest": ("tests/integration/", "needs/integration_tests.rst"),
+    "qtest": ("tests/qualification/", "needs/qualification_tests.rst"),
 }
+
+# esd_mcp_sim executes the scripts under tests/integration/scenarios/, so a model
+# that could write one would gain arbitrary code execution on the gate runner.
+# The .c/.h/.rst suffix whitelist below already excludes .sh, but the scenario
+# directory is refused by name as well so the guarantee does not depend on a
+# future suffix being added to that set.
+FORBIDDEN_DIRS = ("tests/integration/scenarios/", "src/hal/include/")
 
 
 def _allowed(phase: str, name: str) -> bool:
@@ -27,7 +36,7 @@ def _allowed(phase: str, name: str) -> bool:
         return False
     if not any(name.startswith(p) if p.endswith("/") else name == p for p in PHASE_PATHS.get(phase, ())):
         return False
-    if name.startswith("src/hal/include/"):
+    if name.startswith(FORBIDDEN_DIRS):
         return False
     if phase == "design" and name.startswith("src/") and not name.endswith(".h"):
         return False
@@ -143,8 +152,13 @@ def verify_proposal(workspace: str, proposal_id: str) -> dict:
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._/:@-]*", image):
         raise ValueError("Invalid toolchain image name")
     phase = report["phase"]
+    # itest builds under the host-test preset and must keep traceability intact;
+    # qtest contributes QT_ need items only, so trace is the gate that can judge
+    # it. Neither runs G6/HIL here: those need a scenario or real hardware, which
+    # a sandboxed --network none container does not have.
     gates = {"code": ["G1", "G2"], "unittest": ["G1", "G3", "G4"],
-             "swrq": ["G7"], "swa": ["G7"], "design": ["G5", "G7"]}[phase]
+             "swrq": ["G7"], "swa": ["G7"], "design": ["G5", "G7"],
+             "itest": ["G1", "G7"], "qtest": ["G7"]}[phase]
     command = ["docker", "run", "--rm", "--network", "none", "--cap-drop", "ALL",
                "--security-opt", "no-new-privileges", "--read-only", "--pids-limit", "256",
                "--memory", "2g", "--cpus", "2", "--tmpfs", "/tmp:rw,noexec,nosuid,size=256m",
