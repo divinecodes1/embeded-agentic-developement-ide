@@ -2,7 +2,7 @@
 
 **Date:** 2026-09-26
 **Status:** Proposed
-**Author:** Parth Goswami
+**Author:** Dhruvi Vaishnav
 
 ---
 

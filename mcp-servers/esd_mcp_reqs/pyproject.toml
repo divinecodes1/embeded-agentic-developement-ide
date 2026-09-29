@@ -5,6 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "esd-mcp-reqs"
 version = "0.1.0"
+authors = [{ name = "Dhruvi Vaishnav" }]
 description = "ESD AI MCP server — requirements management (create/update/lint, ReqIF export) — active from M3"
 requires-python = ">=3.12"
 dependencies = [

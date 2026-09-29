@@ -5,6 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "esd-eval"
 version = "0.1.0"
+authors = [{ name = "Dhruvi Vaishnav" }]
 description = "ESD AI agent quality evaluation framework"
 requires-python = ">=3.12"
 dependencies = [

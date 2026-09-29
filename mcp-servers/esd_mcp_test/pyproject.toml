@@ -5,6 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "esd-mcp-test"
 version = "0.1.0"
+authors = [{ name = "Dhruvi Vaishnav" }]
 description = "ESD AI MCP server — unit test runner (Ceedling / GoogleTest -> JUnit)"
 requires-python = ">=3.12"
 dependencies = [

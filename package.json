@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "description": "AI Agents for Embedded Software Development across the ASPICE V-Model",
+  "author": "Dhruvi Vaishnav",
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",

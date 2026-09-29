@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -221,4 +222,22 @@ test('AI is enabled and takes its key from the server environment', () => {
   const composeText = readYamlText('docker-compose.yml');
   assert.match(composeText, /OPENAI_API_KEY:\s*\$\{OPENAI_API_KEY:-\}/);
   assert.doesNotMatch(composeText, /sk-[A-Za-z0-9_-]{20}/);
+});
+
+test('anything injecting MCPServerManager is bound in a ConnectionContainerModule', () => {
+  // @theia/ai-mcp binds MCPServerManager inside a ConnectionContainerModule, so
+  // one manager exists per frontend connection. A global BackendApplicationContribution
+  // that injects it resolves to nothing and throws
+  // "No matching bindings found for serviceIdentifier: Symbol(MCPServerManager)"
+  // during backend startup, which takes the whole portal down.
+  const nodeDir = 'packages/theia-ext/src/node';
+  const files = readdirSync(path.join(root, nodeDir)).filter(f => f.endsWith('.ts'));
+  const injectors = files.filter(f =>
+    fs.readFileSync(path.join(root, nodeDir, f), 'utf8').includes('inject(MCPServerManager)'));
+  if (injectors.length === 0) return;
+  const moduleText = fs.readFileSync(path.join(root, nodeDir, 'esd-backend-module.ts'), 'utf8');
+  assert.match(moduleText, /ConnectionContainerModule\.create/,
+    `${injectors.join(', ')} inject MCPServerManager, so the backend module must bind them per connection`);
+  assert.doesNotMatch(moduleText, /BackendApplicationContribution\)\.toService\(EsdAiSetupImpl\)/,
+    'EsdAiSetupImpl must not be a global BackendApplicationContribution');
 });

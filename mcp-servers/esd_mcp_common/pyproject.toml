@@ -5,6 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "esd-mcp-common"
 version = "0.1.0"
+authors = [{ name = "Dhruvi Vaishnav" }]
 requires-python = ">=3.12"
 dependencies = ["mcp>=2.2,<3", "pydantic>=2,<3"]
 

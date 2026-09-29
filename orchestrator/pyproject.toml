@@ -5,6 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "esd-orchestrator"
 version = "0.1.0"
+authors = [{ name = "Dhruvi Vaishnav" }]
 description = "ESD AI gate pipeline orchestrator — runs G1-G7 across the ASPICE V-model"
 requires-python = ">=3.12"
 dependencies = [

@@ -5,6 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "esd-mcp-analyze"
 version = "0.1.0"
+authors = [{ name = "Dhruvi Vaishnav" }]
 description = "ESD AI MCP server — static analysis (clang-tidy, cppcheck + MISRA -> SARIF)"
 requires-python = ">=3.12"
 dependencies = [

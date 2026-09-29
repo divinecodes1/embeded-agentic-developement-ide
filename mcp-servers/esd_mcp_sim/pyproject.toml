@@ -5,6 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "esd-mcp-sim"
 version = "0.1.0"
+authors = [{ name = "Dhruvi Vaishnav" }]
 description = "ESD AI MCP server — simulation (Renode/QEMU MCP Tasks) — active from M4"
 requires-python = ">=3.12"
 dependencies = [
