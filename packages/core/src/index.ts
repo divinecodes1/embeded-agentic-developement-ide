@@ -4,3 +4,4 @@ export * from "./provenance";
 export * from "./trace";
 export * from "./proposals";
 export * from "./review";
+export * from "./agent-runtime";

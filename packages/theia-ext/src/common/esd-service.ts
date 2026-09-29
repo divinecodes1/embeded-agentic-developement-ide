@@ -1,4 +1,5 @@
-import type { ModelReview, ProposalPhase, StagedProposal } from "@esd-ai/core";
+import type { AgentId, AgentRunResult, ModelReview, ProposalPhase,
+  StagedProposal } from "@esd-ai/core";
 export const ESD_SERVICE_PATH = "/services/esd-ai";
 export const EsdService = Symbol("EsdService");
 
@@ -18,4 +19,11 @@ export interface EsdService {
   trace(): Promise<Record<string, unknown>>;
   propose(phase: ProposalPhase, prompt: string): Promise<StagedProposal>;
   review(prompt: string): Promise<ReviewResult>;
+  /** The declared agents, for a picker. */
+  agents(): Promise<AgentRunResult[]>;
+  /** Run one agent under its own phase, retry budget and tool allow-list. */
+  runAgent(agent: AgentId, prompt: string): Promise<AgentRunResult>;
+  /** One tool call on an agent's behalf, refused unless its allow-list permits it. */
+  agentTool(agent: AgentId, tool: string, args?: Record<string, unknown>):
+    Promise<Record<string, unknown>>;
 }

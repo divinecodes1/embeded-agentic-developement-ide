@@ -3,7 +3,8 @@ import { AbstractViewContribution, BaseWidget, type FrontendApplicationContribut
   OpenerService, open } from "@theia/core/lib/browser";
 import URI from "@theia/core/lib/common/uri";
 import { EsdService } from "../common/esd-service";
-import { worstSeverity, type ProposalPhase, type StagedProposal } from "@esd-ai/core";
+import { AGENT_DEFINITIONS, worstSeverity,
+  type AgentId, type AgentRunResult, type ProposalPhase, type StagedProposal } from "@esd-ai/core";
 import type { ReviewResult } from "../common/esd-service";
 
 @injectable()
@@ -22,7 +23,7 @@ export class EsdWidget extends BaseWidget {
     this.title.caption = 'Embedded development · proposals, gates and traceability';
     this.title.closable = true;
     this.title.iconClass = 'codicon codicon-shield';
-    this.node.style.cssText = 'padding:24px;overflow:auto;max-width:1200px;box-sizing:border-box';
+    this.node.style.cssText = 'padding:12px 16px;overflow:auto;box-sizing:border-box';
   }
   @postConstruct()
   protected initialize(): void {
@@ -58,9 +59,25 @@ export class EsdWidget extends BaseWidget {
     this.button(propose, 'Review workspace (read-only)', async () => {
       this.showReview(await this.service.review(request.value));
     });
+    // Agent runner. Each agent brings its own phase, retry budget and tool
+    // allow-list from AGENT_DEFINITIONS, so this list needs no per-agent code.
+    const agentLabel = document.createElement('label'); agentLabel.textContent = 'Agent';
+    const agent = document.createElement('select'); agent.setAttribute('aria-label', 'Agent');
+    for (const definition of Object.values(AGENT_DEFINITIONS)) {
+      const option = document.createElement('option');
+      option.value = definition.id;
+      option.textContent = `${definition.phase} · ${definition.displayName} (${definition.command})`;
+      agent.append(option);
+    }
+    agentLabel.append(agent);
+    const runAgent = document.createElement('div');
+    this.button(runAgent, 'Run agent', async () => {
+      this.showAgentRun(await this.service.runAgent(agent.value as AgentId, request.value));
+    });
     this.statusLine.setAttribute('role','status'); this.statusLine.setAttribute('aria-live','polite');
     this.output.setAttribute('aria-label','Verification results');
-    this.node.append(heading,intro,trust,controls,label,request,propose,this.statusLine,this.output);
+    this.node.append(heading,intro,trust,controls,label,request,propose,
+      agentLabel,runAgent,this.statusLine,this.output);
     void this.service.status().then(s => { this.statusLine.textContent = `Workspace: ${s.workspace} · Model: ${s.model}`; })
       .catch(e => { this.statusLine.textContent = String(e); });
   }
@@ -97,6 +114,42 @@ export class EsdWidget extends BaseWidget {
     const violations = (data.violations ?? []) as Array<{ rule: string; item_id: string; message: string }>;
     this.output.replaceChildren(heading,summary,this.table(['Rule','Artifact','Finding'], violations.map(v => [v.rule,v.item_id,v.message])));
   }
+  private showAgentRun(result: AgentRunResult): void {
+    const heading = document.createElement('h2');
+    heading.textContent = `${result.displayName} (${result.phase}) — ${result.status}`;
+    const summary = document.createElement('p'); summary.textContent = result.summary;
+    const meta = document.createElement('p');
+    meta.textContent = `Output: ${result.output} · attempts ${result.attempts}/${result.maxRetries}`
+      + ` · declared gates ${result.requiredGates.join(', ') || 'none'}`
+      + ' · awaiting human review';
+    this.output.replaceChildren(heading, summary, meta);
+    if (result.gates) {
+      this.output.append(this.table(['Gate', 'Status', 'Summary'],
+        Object.entries(result.gates).map(([id, g]) => [id, g.status, g.summary ?? ''])));
+    }
+    if (result.files?.length) {
+      this.output.append(this.table(['Proposed file'], result.files.map(f => [f])));
+    }
+    if (result.violations?.length) {
+      const rows = result.violations as Array<{ rule: string; item_id: string; message: string }>;
+      this.output.append(this.table(['Rule', 'Artifact', 'Finding'],
+        rows.map(v => [v.rule, v.item_id, v.message])));
+    }
+    if (result.findings?.length) {
+      const rows = result.findings as Array<{ severity: string; path: string; line: number;
+        rule: string; summary: string; suggestion: string }>;
+      this.output.append(this.table(['Severity', 'Location', 'Rule', 'Finding', 'Suggestion'],
+        rows.map(f => [f.severity, `${f.path}:${f.line}`, f.rule || '—', f.summary, f.suggestion])));
+    }
+    if (result.patchPath) {
+      const open_ = document.createElement('button');
+      open_.className = 'theia-button'; open_.textContent = 'Open proposed patch';
+      open_.addEventListener('click', () => {
+        void open(this.opener, new URI(result.patchPath!).withScheme('file'));
+      });
+      this.output.append(open_);
+    }
+  }
   private showReview(result: ReviewResult): void {
     const heading = document.createElement('h2'); heading.textContent = 'Review findings';
     const summary = document.createElement('p'); summary.textContent = result.summary;
@@ -127,7 +180,21 @@ export class EsdWidget extends BaseWidget {
 @injectable()
 export class EsdViewContribution extends AbstractViewContribution<EsdWidget> implements FrontendApplicationContribution {
   constructor() {
-    super({ widgetId: EsdWidget.ID, widgetName: 'ESD AI', defaultWidgetOptions: { area: 'main' }, toggleCommandId: 'esd-ai.openWorkbench' });
+    super({
+      widgetId: EsdWidget.ID,
+      widgetName: 'ESD AI',
+      // Left sidebar, not the main area: only a sidebar view gets an activity bar
+      // icon, and without one there is no way to reach the workbench at all once
+      // the browser restores a saved layout.
+      defaultWidgetOptions: { area: 'left', rank: 100 },
+      toggleCommandId: 'esd-ai.openWorkbench',
+      toggleKeybinding: 'ctrlcmd+shift+alt+a'
+    });
   }
-  async initializeLayout(): Promise<void> { await this.openView({ activate: true }); }
+  async initializeLayout(): Promise<void> { await this.openView({ activate: false }); }
+  // initializeLayout runs only for a fresh layout. A returning browser restores a
+  // saved one, so the view has to be added again here or it never appears.
+  async onDidInitializeLayout(): Promise<void> {
+    if (!this.tryGetWidget()) { await this.openView({ activate: false }); }
+  }
 }

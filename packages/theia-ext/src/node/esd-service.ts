@@ -2,6 +2,8 @@ import { injectable } from "@theia/core/shared/inversify";
 import * as fs from "node:fs";
 import { parseModelProposal, parseModelReview, proposalInstructions, reviewInstructions,
   PROPOSAL_PHASES, PROPOSAL_PROMPT_VERSION, REVIEW_PROMPT_VERSION,
+  AGENT_DEFINITIONS, assertToolAllowed, attemptBudget, bindingFor, definitionFor,
+  escalationSummary, type AgentId, type AgentRunResult,
   type ProposalPhase, type StagedProposal } from "@esd-ai/core";
 import type { EsdService, ReviewResult } from "../common/esd-service";
 
@@ -98,6 +100,15 @@ export class EsdServiceImpl implements EsdService {
       reviewer: null, decision: null };
   }
   async propose(phase: ProposalPhase, prompt: string): Promise<StagedProposal> {
+    return (await this.runProposal(phase, prompt, 5)).staged;
+  }
+  /**
+   * Shared proposal loop. `maxAttempts` is the agent's declared retry limit, and
+   * `attempts` is reported so a caller can tell a first-try pass from a run that
+   * used up its whole budget.
+   */
+  private async runProposal(phase: ProposalPhase, prompt: string, maxAttempts: number):
+    Promise<{ staged: StagedProposal; attempts: number }> {
     if (!PROPOSAL_PHASES.includes(phase) || !prompt.trim() || prompt.length > 20000) throw new Error('Invalid proposal request');
     if (this.busy) throw new Error('A proposal is already running for this workspace');
     const config = this.openaiConfig();
@@ -107,7 +118,9 @@ export class EsdServiceImpl implements EsdService {
       if (context.status !== 'pass') throw new Error(String(context.summary));
       let feedback = '';
       let staged: StagedProposal | undefined;
-      for (let attempt = 0; attempt < 5; attempt++) {
+      let attempts = 0;
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        attempts = attempt + 1;
         const generated = await this.requestModel(config, proposalInstructions(phase),
           { request: prompt, context, gateFeedback: feedback });
         const proposal = parseModelProposal(generated.text);
@@ -115,12 +128,84 @@ export class EsdServiceImpl implements EsdService {
           model_version: generated.model, prompt_id: PROPOSAL_PROMPT_VERSION, expected_source_hash: context.sourceHash }) as unknown as StagedProposal;
         if (!staged.id) throw new Error(staged.summary);
         const verified = await this.tool('pipeline__verify_changes', { proposal_id: staged.id });
-        if (verified.status === 'pass') return verified as unknown as StagedProposal;
+        if (verified.status === 'pass') return { staged: verified as unknown as StagedProposal, attempts };
         if (verified.status === 'error' || !verified.gates) throw new Error(String(verified.summary));
         staged = verified as unknown as StagedProposal;
         feedback = JSON.stringify({ previous: proposal, results: verified.gates });
       }
-      return staged!;
+      return { staged: staged!, attempts };
     } finally { this.busy = false; }
+  }
+
+  /**
+   * Single tool call made on an agent's behalf. Every agent-directed tool call
+   * goes through here so the allow-list in AGENT_DEFINITIONS is enforced rather
+   * than merely documented. The tool name may originate from model output, so it
+   * is checked before the request is built, never after.
+   */
+  async agentTool(agent: AgentId, tool: string, args: Record<string, unknown> = {}):
+    Promise<Record<string, unknown>> {
+    assertToolAllowed(agent, tool);
+    return this.tool(tool, args);
+  }
+
+  async agents(): Promise<AgentRunResult[]> {
+    return Object.values(AGENT_DEFINITIONS).map(definition => ({
+      agent: definition.id, displayName: definition.displayName, phase: definition.phase,
+      output: bindingFor(definition.id).output, status: 'pass' as const,
+      summary: definition.command + ' — ' + bindingFor(definition.id).output,
+      attempts: 0, maxRetries: definition.maxRetries, requiredGates: definition.requiredGates,
+      reviewer: null, decision: null,
+    }));
+  }
+
+  /**
+   * Execute one of the declared agents. The agent's own definition supplies its
+   * phase, retry budget and required gates; nothing here is hardcoded per agent,
+   * so adding an agent to AGENT_DEFINITIONS makes it runnable.
+   */
+  async runAgent(agent: AgentId, prompt: string): Promise<AgentRunResult> {
+    const definition = definitionFor(agent);
+    const binding = bindingFor(agent);
+    const base = {
+      agent, displayName: definition.displayName, phase: definition.phase,
+      output: binding.output, maxRetries: definition.maxRetries,
+      requiredGates: definition.requiredGates, reviewer: null as null, decision: null as null,
+    };
+
+    if (binding.output === 'audit') {
+      // The auditor's only job is the deterministic trace report; no model call.
+      const report = await this.agentTool(agent, 'trace__gap_report',
+        { rules: ['R1', 'R2', 'R3', 'R4'] });
+      return { ...base, attempts: 1,
+        status: report.status === 'pass' ? 'pass' : 'fail',
+        summary: String(report.summary ?? ''),
+        violations: (report.violations ?? []) as unknown[] };
+    }
+
+    if (binding.output === 'review') {
+      const result = await this.review(prompt);
+      // A review never passes or fails a gate; it reports. Findings of any
+      // severity still leave the verdict to a human.
+      return { ...base, attempts: 1, status: 'pass',
+        summary: result.summary, findings: result.findings };
+    }
+
+    const { staged, attempts } = await this.runProposal(
+      binding.phase!, prompt, attemptBudget(agent));
+    const gates = staged.gates;
+    const exhausted = staged.status !== 'pass' && attempts >= attemptBudget(agent);
+    // Declared requiredGates can exceed what verification is able to run here:
+    // G6 needs a simulation scenario and HIL needs hardware, neither of which a
+    // --network none sandbox has. Say so rather than implying they passed.
+    const notRun = definition.requiredGates.filter(gid => !(gid in (gates ?? {})));
+    const caveat = notRun.length
+      ? ' Declared gate(s) not run in this environment: ' + notRun.join(', ') + '.'
+      : '';
+    return { ...base, attempts,
+      status: exhausted ? 'escalated' : staged.status === 'pass' ? 'pass' : 'fail',
+      summary: (exhausted ? escalationSummary(agent, attempts, gates) : staged.summary) + caveat,
+      gates, proposalId: staged.id, patchPath: staged.patchPath,
+      files: staged.files?.map(f => f.path) };
   }
 }

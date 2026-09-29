@@ -62,7 +62,7 @@ services:
       ESD_WORKSPACE_ROOT: /projects/workspace
       ESD_MCP_URL: http://mcp:8090/mcp
       ESD_MCP_TOKEN: ${ESD_MCP_TOKEN:?Set ESD_MCP_TOKEN to a random secret of at least 32 characters — see .env.example}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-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}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-astra}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
     volumes:

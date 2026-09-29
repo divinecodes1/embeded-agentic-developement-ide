@@ -144,3 +144,50 @@ async def test_unit_tests_select_the_ceedling_suite_from_coverage(tmp_path, monk
     # tool_version() also shells out to `ceedling --version`; keep the suite runs.
     suites = [c[1] for c in calls if len(c) > 1 and c[1].startswith(("gcov:", "test:"))]
     assert suites == ["gcov:all", "test:all"]
+
+
+# ── SWE.5 / SWE.6 phases ──────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("phase,name", [
+    ("itest", "tests/integration/it_SWA_001_pipeline.c"),
+    ("itest", "needs/integration_tests.rst"),
+    ("qtest", "tests/qualification/qt_SHUC_001_logging.c"),
+    ("qtest", "needs/qualification_tests.rst"),
+])
+def test_integration_and_qualification_phases_accept_their_own_artifacts(tmp_path, phase, name):
+    Path(tmp_path, name).parent.mkdir(parents=True, exist_ok=True)
+    report = proposals.stage_proposal(
+        str(tmp_path), phase, [{"path": name, "content": "/* x */\n"}],
+        "test-model", "test-version", "test-prompt", source_hash(tmp_path))
+    assert report["phase"] == phase
+    assert [f["path"] for f in report["files"]] == [name]
+
+
+@pytest.mark.parametrize("phase,name", [
+    # esd_mcp_sim executes these, so a model must never be able to write one.
+    ("itest", "tests/integration/scenarios/evil.sh"),
+    ("itest", "tests/integration/scenarios/evil.c"),
+    # Phases stay inside their own scope.
+    ("itest", "src/packet.c"),
+    ("qtest", "tests/integration/it_SWA_001.c"),
+    ("itest", "tests/qualification/qt_SHUC_001.c"),
+    ("code", "tests/integration/it_SWA_001.c"),
+    ("unittest", "tests/qualification/qt_SHUC_001.c"),
+])
+def test_phase_scope_is_enforced_for_the_new_phases(tmp_path, phase, name):
+    with pytest.raises(ValueError):
+        proposals.stage_proposal(str(tmp_path), phase, [{"path": name, "content": "x"}],
+                                 "test-model", "test-version", "test-prompt", source_hash(tmp_path))
+
+
+def test_every_phase_has_a_verification_gate_mapping():
+    """A phase that stages files but maps to no gate would be unverifiable."""
+    import inspect
+    source = inspect.getsource(proposals.verify_proposal)
+    for phase in proposals.PHASE_PATHS:
+        assert f'"{phase}":' in source, f"{phase} has no gate mapping in verify_proposal"
+
+
+def test_scenario_directory_is_refused_by_name_not_only_by_suffix():
+    assert "tests/integration/scenarios/" in proposals.FORBIDDEN_DIRS
+    assert not proposals._allowed("itest", "tests/integration/scenarios/run.c")

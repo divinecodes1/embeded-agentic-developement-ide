@@ -182,3 +182,23 @@ test('every Theia package the generated entry points load is a declared dependen
   assert.deepEqual(undeclared, [],
     `undeclared @theia dependencies would throw at runtime: ${undeclared.join(', ')}`);
 });
+
+test('the ESD AI view is reachable from the activity bar on every load', () => {
+  const widget = fs.readFileSync(path.join(root, 'packages/theia-ext/src/browser/esd-widget.ts'), 'utf8');
+  // A main-area view gets no activity bar icon, so there is no way back to it.
+  assert.match(widget, /defaultWidgetOptions:\s*\{\s*area:\s*'left'/);
+  assert.doesNotMatch(widget, /defaultWidgetOptions:\s*\{\s*area:\s*'main'/);
+  assert.match(widget, /iconClass\s*=\s*'codicon/);
+  // initializeLayout runs only for a fresh layout; a restored one needs this.
+  assert.match(widget, /onDidInitializeLayout/);
+  assert.match(widget, /tryGetWidget\(\)/);
+});
+
+test('the Theia extension is registered so the app generator wires it in', () => {
+  const pkg = readJson('packages/theia-ext/package.json');
+  const [entry] = pkg.theiaExtensions ?? [];
+  assert.ok(entry, 'theiaExtensions must be declared or Theia never loads the view');
+  assert.equal(entry.frontend, 'dist/browser/esd-frontend-module');
+  assert.equal(entry.backend, 'dist/node/esd-backend-module');
+  assert.equal(pkg.dependencies['@esd-ai/core'], 'workspace:*');
+});
