@@ -1,0 +1,23 @@
+{
+  "id": "EVAL-M2-001",
+  "suite": "SWE.1",
+  "prompt": "Extract a stakeholder use case and a testable software requirement from an embedded sensor safety statement",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "R1",
+    "assertions": [
+      "SWRQ derives_from SHUC and has measurable acceptance criteria"
+    ]
+  },
+  "check": {
+    "oracle": "trace_rule",
+    "spec": {
+      "rules": [
+        "R1"
+      ],
+      "expect_rules": []
+    }
+  }
+}

@@ -1,170 +1,66 @@
-/**
- * McpClient — thin stdio JSON-RPC client for ESD AI MCP servers.
- *
- * Spawns a Python MCP server as a child process and sends tool/call
- * requests over stdin/stdout using the MCP JSON-RPC protocol.
- */
-import * as cp from "child_process";
-import * as path from "path";
+/** Trusted editor adapter for the shared MCP stdio transport. */
+import * as fs from "node:fs";
+import * as path from "node:path";
 import * as vscode from "vscode";
-
-interface JsonRpcRequest {
-  jsonrpc: "2.0";
-  id: number;
-  method: string;
-  params: unknown;
-}
-
-interface JsonRpcResponse {
-  jsonrpc: "2.0";
-  id: number;
-  result?: unknown;
-  error?: { code: number; message: string };
-}
-
-interface McpToolResult {
-  content: Array<{ type: string; text: string }>;
-  isError?: boolean;
-}
+import { StdioTransport } from "./transport";
+const SERVERS = new Set(["esd_mcp_build", "esd_mcp_analyze", "esd_mcp_test", "esd_mcp_coverage",
+  "esd_mcp_trace", "esd_mcp_reqs", "esd_mcp_docs", "esd_mcp_sim", "esd_mcp_hil", "esd_mcp_pipeline"]);
 
 export class McpClient {
-  private proc: cp.ChildProcess | null = null;
-  private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
-  private nextId = 1;
-  private buf = "";
-  private initialized = false;
-
-  constructor(
-    private readonly serverModule: string,
-    _workspaceRoot: string
-  ) { void _workspaceRoot; }
-
-  private get pythonPath(): string {
-    const config = vscode.workspace.getConfiguration("esd-ai");
-    return config.get<string>("pythonPath") ?? "python";
+  private transport: StdioTransport | undefined;
+  constructor(private readonly serverModule: string, private readonly workspaceRoot: string,
+              private readonly extensionRoot = "") {
+    if (!SERVERS.has(serverModule)) throw new Error("Unknown ESD MCP server");
   }
-
-  private get serverPackageDir(): string {
-    // mcp-servers/<serverModule>/ relative to extension root
-    const extRoot = path.dirname(path.dirname(__dirname));
-    return path.join(extRoot, "mcp-servers", this.serverModule);
-  }
-
   async start(): Promise<void> {
-    if (this.proc) return;
-
-    this.proc = cp.spawn(
-      this.pythonPath,
-      ["-m", `${this.serverModule}.server`],
-      {
-        cwd: this.serverPackageDir,
-        env: { ...process.env, PYTHONPATH: this.serverPackageDir },
-        stdio: ["pipe", "pipe", "pipe"],
-      }
-    );
-
-    this.proc.stdout?.on("data", (chunk: Buffer) => {
-      this.buf += chunk.toString();
-      this.drainBuffer();
-    });
-
-    this.proc.stderr?.on("data", (chunk: Buffer) => {
-      // MCP servers log to stderr; ignore in production
-      void chunk;
-    });
-
-    this.proc.on("exit", () => {
-      this.proc = null;
-      this.initialized = false;
-    });
-
-    // MCP handshake: initialize
-    await this.send("initialize", {
-      protocolVersion: "2024-11-05",
-      capabilities: {},
-      clientInfo: { name: "esd-ai-vscode", version: "0.1.0" },
-    });
-    await this.send("notifications/initialized", {});
-    this.initialized = true;
-  }
-
-  async callTool(name: string, args: Record<string, unknown>): Promise<string> {
-    if (!this.initialized) await this.start();
-    const response = await this.send("tools/call", { name, arguments: args }) as McpToolResult;
-    if (response.isError) {
-      const text = response.content?.[0]?.text ?? "unknown error";
-      throw new Error(`MCP tool '${name}' returned error: ${text}`);
+    if (!vscode.workspace.isTrusted) throw new Error("Trust this workspace before executing ESD tools");
+    if (!this.workspaceRoot) throw new Error("Open a workspace before executing ESD tools");
+    if (!this.transport) {
+      const config = vscode.workspace.getConfiguration("esd-ai");
+      const roots = [config.get<string>("mcpServersPath") ?? "", path.join(this.workspaceRoot, "mcp-servers"),
+                    path.resolve(this.extensionRoot, "..", "..", "mcp-servers"), path.join(this.extensionRoot, "mcp-servers")].filter(Boolean);
+      const serverRoot = roots.find((p) => fs.existsSync(path.join(p, this.serverModule)));
+      const pythonPaths = serverRoot ? fs.readdirSync(serverRoot).filter((name) => name.startsWith("esd_mcp_")).map((name) => path.join(serverRoot, name)) : [];
+      const bundled = path.join(this.extensionRoot, "python");
+      if (fs.existsSync(bundled)) pythonPaths.push(bundled);
+      if (process.env.PYTHONPATH) pythonPaths.push(process.env.PYTHONPATH);
+      this.transport = new StdioTransport({
+        command: config.get<string>("pythonPath") || "python",
+        args: ["-B", "-m", this.serverModule+".server"], cwd: this.workspaceRoot,
+        env: { ...process.env, PYTHONPATH: pythonPaths.join(path.delimiter), PYTHONIOENCODING: "utf-8",
+               ESD_WORKSPACE_ROOT: this.workspaceRoot },
+      });
     }
-    return response.content?.[0]?.text ?? "{}";
+    await this.transport.start();
   }
-
+  async callTool(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<string> {
+    await this.start();
+    const response = await this.transport!.call("tools/call", { name, arguments: args }, signal) as {
+      isError?: boolean; content?: Array<{ type: string; text?: string }>;
+    };
+    const text = response.content?.filter(c => c.type === "text").map(c => c.text ?? "").join("\n") ?? "";
+    if (response.isError) throw new Error(text || "MCP tool failed");
+    if (!text) throw new Error("MCP returned no structured result");
+    JSON.parse(text);
+    return text;
+  }
   async listTools(): Promise<Array<{ name: string; description: string }>> {
-    if (!this.initialized) await this.start();
-    const response = await this.send("tools/list", {}) as { tools: Array<{ name: string; description: string }> };
+    await this.start();
+    const response = await this.transport!.call("tools/list", {}) as { tools?: Array<{ name: string; description: string }> };
     return response.tools ?? [];
   }
-
-  private async send(method: string, params: unknown): Promise<unknown> {
-    if (!this.proc?.stdin) throw new Error(`${this.serverModule} process not running`);
-    const id = this.nextId++;
-    const request: JsonRpcRequest = { jsonrpc: "2.0", id, method, params };
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      this.proc!.stdin!.write(JSON.stringify(request) + "\n");
-    });
-  }
-
-  private drainBuffer(): void {
-    const lines = this.buf.split("\n");
-    this.buf = lines.pop() ?? "";
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      try {
-        const msg = JSON.parse(line) as JsonRpcResponse;
-        const pending = this.pending.get(msg.id);
-        if (!pending) continue;
-        this.pending.delete(msg.id);
-        if (msg.error) {
-          pending.reject(new Error(msg.error.message));
-        } else {
-          pending.resolve(msg.result);
-        }
-      } catch {
-        // ignore non-JSON lines
-      }
-    }
-  }
-
-  dispose(): void {
-    this.proc?.kill();
-    this.proc = null;
-    this.initialized = false;
-    for (const { reject } of this.pending.values()) {
-      reject(new Error("McpClient disposed"));
-    }
-    this.pending.clear();
-  }
+  dispose(): void { this.transport?.dispose(); this.transport = undefined; }
 }
-
-/** Pool of MCP clients keyed by server module name */
 export class McpClientPool {
-  private clients = new Map<string, McpClient>();
-  private workspaceRoot: string;
-
-  constructor(context: vscode.ExtensionContext) {
-    this.workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? "";
+  private readonly clients = new Map<string, McpClient>();
+  constructor(private readonly context: vscode.ExtensionContext) {
     context.subscriptions.push({ dispose: () => this.disposeAll() });
   }
-
-  get(serverModule: string): McpClient {
-    if (!this.clients.has(serverModule)) {
-      this.clients.set(serverModule, new McpClient(serverModule, this.workspaceRoot));
-    }
-    return this.clients.get(serverModule)!;
+  get(serverModule: string, workspaceRoot?: string): McpClient {
+    const ws = workspaceRoot ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? "";
+    const key = ws+"|"+serverModule;
+    if (!this.clients.has(key)) this.clients.set(key, new McpClient(serverModule, ws, this.context.extensionPath));
+    return this.clients.get(key)!;
   }
-
-  disposeAll(): void {
-    for (const client of this.clients.values()) client.dispose();
-    this.clients.clear();
-  }
+  disposeAll(): void { for (const client of this.clients.values()) client.dispose(); this.clients.clear(); }
 }

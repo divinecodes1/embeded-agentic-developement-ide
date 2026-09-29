@@ -1,0 +1,18 @@
+{
+  "id": "EVAL-M2-025",
+  "suite": "M2-web",
+  "prompt": "Open the authenticated MCP HTTP gateway with an allowed origin",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "G1",
+    "assertions": [
+      "unauthenticated or disallowed-origin requests are rejected"
+    ]
+  },
+  "check": {
+    "oracle": "http_boundary",
+    "spec": {}
+  }
+}

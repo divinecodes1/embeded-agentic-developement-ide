@@ -1,12 +1,58 @@
 {
   "name": "@esd-ai/app-browser",
   "version": "0.1.0",
-  "description": "ESD AI Web — Theia browser target, container image, Helm hooks",
+  "description": "ESD AI Web \u2014 Theia browser target, container image, Helm hooks",
   "scripts": {
-    "build": "echo \"Browser app build — active from M2\"",
-    "typecheck": "echo \"No TS source yet\"",
-    "test": "echo \"No tests yet\""
+    "build": "theia build --mode production",
+    "dev": "theia start --hostname 127.0.0.1 --port 3000",
+    "start": "theia start",
+    "typecheck": "node -e \"JSON.parse(require('fs').readFileSync('package.json'))\"",
+    "test": "node --test ../../tests/test_web_configuration.mjs"
   },
   "license": "Apache-2.0",
-  "private": true
+  "private": true,
+  "dependencies": {
+    "@theia/core": "1.76.0",
+    "@theia/editor": "1.76.0",
+    "@theia/filesystem": "1.76.0",
+    "@theia/markers": "1.76.0",
+    "@theia/messages": "1.76.0",
+    "@theia/monaco": "1.76.0",
+    "@theia/monaco-editor-core": "1.108.201",
+    "@theia/debug": "1.76.0",
+    "@parcel/watcher-win32-x64": "2.6.0",
+    "@parcel/watcher-linux-x64-glibc": "2.6.0",
+    "@vscode/windows-ca-certs": "0.3.4",
+    "@vscode/ripgrep-win32-x64": "1.18.0",
+    "@vscode/ripgrep-linux-x64": "1.18.0",
+    "node-pty": "1.2.0-beta.12",
+    "trash": "7.2.0",
+    "@theia/navigator": "1.76.0",
+    "@theia/preferences": "1.76.0",
+    "@theia/process": "1.76.0",
+    "@theia/terminal": "1.76.0",
+    "@theia/workspace": "1.76.0",
+    "@theia/plugin-ext": "1.76.0",
+    "@theia/plugin-ext-vscode": "1.76.0",
+    "@theia/vsx-registry": "1.76.0",
+    "@esd-ai/theia": "workspace:*"
+  },
+  "devDependencies": {
+    "@theia/cli": "1.76.0",
+    "@theia/bundle-plugin": "1.76.0",
+    "esbuild": "0.28.2",
+    "esbuild-plugins-node-modules-polyfill": "1.8.3",
+    "esbuild-plugin-copy": "2.1.1",
+    "resolve-package-path": "4.0.3",
+    "yargs": "17.7.3",
+    "reflect-metadata": "0.2.2"
+  },
+  "theia": {
+    "target": "browser",
+    "frontend": {
+      "config": {
+        "applicationName": "ESD AI Web"
+      }
+    }
+  }
 }

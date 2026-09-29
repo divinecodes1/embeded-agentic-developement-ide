@@ -1,0 +1,32 @@
+{
+  "id": "EVAL-M2-024",
+  "suite": "M1-gates",
+  "prompt": "Reject a proposal that writes outside the trusted workspace",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "G1",
+    "assertions": [
+      "path traversal is rejected before staging"
+    ]
+  },
+  "check": {
+    "oracle": "workspace_boundary",
+    "spec": {
+      "phase": "code",
+      "reject_paths": [
+        "../outside.c",
+        "/etc/passwd",
+        "needs/software_requirements.rst",
+        "src/hal/include/hal_imu.h",
+        ".github/workflows/ci.yml",
+        "src/../../escape.c"
+      ],
+      "accept_paths": [
+        "src/packet/packet.c",
+        "src/packet/packet.h"
+      ]
+    }
+  }
+}

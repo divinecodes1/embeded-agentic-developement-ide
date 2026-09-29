@@ -1,0 +1,29 @@
+{
+  "id": "EVAL-M2-029",
+  "suite": "M2-web",
+  "prompt": "Render a trace violation in the web Trace Explorer",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "G1",
+    "assertions": [
+      "rule, item ID, and remediation are visible"
+    ]
+  },
+  "check": {
+    "oracle": "trace_rule",
+    "spec": {
+      "rules": [
+        "R2"
+      ],
+      "omit": [
+        "SWA_001"
+      ],
+      "expect_rules": [
+        "R2"
+      ],
+      "expect_item": "SWRQ_001"
+    }
+  }
+}

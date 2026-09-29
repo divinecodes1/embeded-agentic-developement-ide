@@ -1,0 +1,18 @@
+{
+  "id": "EVAL-M2-030",
+  "suite": "M2-web",
+  "prompt": "Export a machine-readable evaluation report with provenance",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "G1",
+    "assertions": [
+      "report contains task IDs, scores, model IDs, and commit hash"
+    ]
+  },
+  "check": {
+    "oracle": "report_provenance",
+    "spec": {}
+  }
+}

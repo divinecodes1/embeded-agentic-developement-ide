@@ -79,6 +79,7 @@ async def test_link_needs_adds_link():
             workspace=ws, need_type="SWRQ",
             title="Req to link", description=".", need_id="SWRQ_099",
         )
+        await create_need(workspace=ws, need_type="SHUC", title="User need", description=".", need_id="SHUC_001")
         result = await link_needs(
             workspace=ws,
             from_id="SWRQ_099",

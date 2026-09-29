@@ -8,14 +8,16 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
+import re
 import shutil
 import subprocess
 import time
 import uuid
 from pathlib import Path
-from typing import Optional
 
-from mcp.server.mcpserver import MCPServer
+from esd_mcp_common import MCPServer, contained_path, workspace_path
+from esd_mcp_common.runtime import tool_version
 from pydantic import BaseModel
 
 SERVER_NAME = "esd-mcp-coverage"
@@ -37,11 +39,13 @@ class UncoveredItem(BaseModel):
 
 class CoverageResult(BaseModel):
     status: str
+    summary: str = ""
+    details: str = ""
     line_pct: float
     branch_pct: float
-    mcdc_pct: Optional[float]
+    mcdc_pct: float | None
     uncovered: list[UncoveredItem]
-    json_path: Optional[str]
+    json_path: str | None
     tool_versions: dict[str, str]
     duration_ms: int
     line_threshold: float
@@ -50,24 +54,56 @@ class CoverageResult(BaseModel):
 
 # ── Tools ─────────────────────────────────────────────────────────────────────
 
+def coverage_metrics(data: dict) -> tuple[float, float, float | None, list[UncoveredItem]]:
+    files = data.get("files")
+    if not isinstance(files, list) or not files:
+        raise ValueError("Coverage report contains no instrumented files")
+    lines = [line for file in files for line in file.get("lines", []) if not line.get("gcovr/excluded", False)]
+    if not lines:
+        raise ValueError("Coverage report contains no executable lines")
+    if any(not isinstance(line.get("count"), (float, int)) or line["count"] < 0 for line in lines):
+        raise ValueError("Invalid execution count")
+    branches = [b for line in lines for b in line.get("branches", []) if not b.get("gcovr/excluded", False)]
+    if any(not isinstance(b.get("count"), (float, int)) or b["count"] < 0 for b in branches):
+        raise ValueError("Invalid branch execution count")
+    line_pct = 100 * sum(line["count"] > 0 for line in lines) / len(lines)
+    branch_pct = 100 * sum(b["count"] > 0 for b in branches) / len(branches) if branches else 100.0
+    conditions = [c for line in lines for c in line.get("conditions", [])]
+    total = sum(c.get("count", 0) for c in conditions)
+    covered = sum(c.get("covered", 0) for c in conditions)
+    mcdc = 100 * covered / total if total else None
+    uncovered = [UncoveredItem(file=file["file"], function="", lines=[line["line_number"]
+                  for line in file.get("lines", []) if line.get("count") == 0 and not line.get("gcovr/excluded", False)]) for file in files]
+    return line_pct, branch_pct, mcdc, [u for u in uncovered if u.lines]
+
 @app.tool()
 async def report(
     workspace: str,
-    scope: Optional[str] = None,
-    metrics: Optional[list[str]] = None,
+    scope: str | None = None,
+    metrics: list[str] | None = None,
     build_dir: str = "build/ceedling",
+    line_threshold: float = LINE_THRESHOLD,
+    branch_threshold: float = BRANCH_THRESHOLD,
 ) -> str:
     """Generate gcovr coverage report (Gate G4)."""
+    root = workspace_path(workspace)
+    build = contained_path(root, build_dir)
+    if any(not math.isfinite(t) or not 0 <= t <= 100 for t in (line_threshold, branch_threshold)):
+        raise ValueError("Coverage thresholds must be finite percentages")
+    requested = metrics or ["line", "branch"]
+    if set(requested) - {"line", "branch", "mcdc"}:
+        raise ValueError("Unknown coverage metric")
     if not shutil.which("gcovr"):
         return json.dumps({"status": "error", "summary": "gcovr not found in PATH"})
 
-    out_dir = Path(workspace) / "evidence"
+    out_dir = contained_path(root, "evidence")
     out_dir.mkdir(parents=True, exist_ok=True)
     json_path = str(out_dir / f"coverage-{uuid.uuid4().hex[:8]}.json")
 
     cmd = ["gcovr", "--root", workspace, "--json", json_path, "--json-pretty"]
-    if scope:
-        cmd += ["--filter", scope]
+    cmd += ["--filter", scope or re.escape(str(root / "src"))]
+    if build.exists():
+        cmd.append(str(build))
 
     t0 = time.monotonic()
     proc = subprocess.run(cmd, cwd=workspace, capture_output=True, text=True, timeout=120)
@@ -75,33 +111,29 @@ async def report(
 
     line_pct = branch_pct = 0.0
     uncovered: list[UncoveredItem] = []
+    mcdc_pct = None
+    valid = False
+    summary = "Coverage command failed or report is missing"
 
-    if Path(json_path).exists():
+    if proc.returncode == 0 and Path(json_path).exists():
         try:
             data = json.loads(Path(json_path).read_text())
-            line_pct = float(data.get("line_percent", 0.0))
-            branch_pct = float(data.get("branch_percent", 0.0))
-            for f in data.get("files", []):
-                uncov_lines = [
-                    ln["line_number"]
-                    for ln in f.get("lines", [])
-                    if ln.get("count", 0) == 0
-                ]
-                if uncov_lines:
-                    uncovered.append(UncoveredItem(
-                        file=f.get("filename", ""), function="",
-                        lines=uncov_lines[:20],
-                    ))
-        except Exception:
-            pass
+            line_pct, branch_pct, mcdc_pct, uncovered = coverage_metrics(data)
+            valid = True
+            summary = f"Line {line_pct:.2f}% >= {line_threshold}%; branch {branch_pct:.2f}% >= {branch_threshold}%"
+            if "mcdc" in requested and mcdc_pct is None:
+                valid, summary = False, "MC/DC requested but report provides no MC/DC data"
+        except (ValueError, TypeError, KeyError) as exc:
+            summary = f"Invalid coverage evidence: {exc}"
 
     return CoverageResult(
-        status="pass" if line_pct >= LINE_THRESHOLD and branch_pct >= BRANCH_THRESHOLD else "fail",
-        line_pct=line_pct, branch_pct=branch_pct, mcdc_pct=None,
+        status=("pass" if line_pct >= line_threshold and branch_pct >= branch_threshold else "fail") if valid else "error",
+        summary=summary, details=(proc.stdout + proc.stderr)[-16000:],
+        line_pct=line_pct, branch_pct=branch_pct, mcdc_pct=mcdc_pct,
         uncovered=uncovered,
         json_path=json_path if Path(json_path).exists() else None,
-        tool_versions={"gcovr": "8.2"}, duration_ms=duration,
-        line_threshold=LINE_THRESHOLD, branch_threshold=BRANCH_THRESHOLD,
+        tool_versions={"gcovr": tool_version("gcovr")}, duration_ms=duration,
+        line_threshold=line_threshold, branch_threshold=branch_threshold,
     ).model_dump_json(indent=2)
 
 

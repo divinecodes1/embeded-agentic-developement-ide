@@ -112,6 +112,7 @@ export const GATE_DEFINITIONS: Record<GateId, GateDefinition> = {
 
 /** Aggregate multiple gate results into an overall status. */
 export function aggregateGates(results: GateResult[]): GateStatus {
+  if (results.length === 0) return "pending";
   if (results.some((r) => r.status === "fail" || r.status === "error")) {
     return "fail";
   }

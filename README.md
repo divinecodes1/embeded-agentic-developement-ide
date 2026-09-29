@@ -98,6 +98,38 @@ pnpm test        # run all tests
 pnpm typecheck   # TypeScript type check
 ```
 
+### Verification gates
+
+Gates run through the same MCP tools in the IDE and in CI. The toolchain image
+carries the deterministic tools and the gate pipeline CLI:
+
+```bash
+docker build -f toolchain/Dockerfile --target ceedling -t esd-ai-toolchain:ci .
+
+docker run --rm -v "$PWD/examples/esp32-sensor-logger:/workspace" -w /workspace   esd-ai-toolchain:ci sh -c   'ceedling gcov:all >/dev/null && esd-pipeline run --workspace /workspace      --profile M3 --gates G1 G3 G4 G5 G7'
+```
+
+A gate subset that passes is reported as `partial`, never `pass` — only a
+complete milestone profile can pass.
+
+### Evaluation harness
+
+```bash
+python -m eval.runner run --suite all --save --check-baseline
+```
+
+30 tasks across SWE.1–SWE.3, the M1 gates and the M2 web product, each driving the
+real MCP tools. A >2% score regression in any suite blocks the merge. See
+[eval/README.md](eval/README.md).
+
+### OpenAI agent configuration
+
+The web and Theia agent path uses the OpenAI Responses API. Set `OPENAI_API_KEY`
+in the server environment (or copy `.env.example` to `.env` for Docker Compose);
+the key is never sent to the browser or stored in the repository. `OPENAI_MODEL`
+defaults to `gpt-6-astra`, and `OPENAI_BASE_URL` defaults to
+`https://api.openai.com/v1`.
+
 ---
 
 ## Reference Project
@@ -110,14 +142,17 @@ service. Used as the concrete target for all phase agents.
 
 ## Milestones
 
-| Milestone | Period | Goal |
-|---|---|---|
-| M0 Foundation | Oct 2026 | Repo + toolchain + ESP32 example + CI |
-| M1 MVP Coding Agent | Nov–Dec 2026 | v0.1 on Open VSX |
-| M2 Web + Eval | Jan–Feb 2027 | ESD AI Web via docker compose |
-| M3 SWE.1–3 | Mar–Apr 2027 | Trace rules R1–R4 in CI |
-| M4 SWE.5–6 | May–Jun 2027 | v0.5, full V-model demo |
-| M5 Products + Hardening | Jul–Sep 2027 | v1.0 release |
+| Milestone | Period | Goal | Status |
+|---|---|---|---|
+| M0 Foundation | Oct 2026 | Repo + toolchain + ESP32 example + CI | complete |
+| M1 MVP Coding Agent | Nov–Dec 2026 | v0.1 on Open VSX | gates green; VSIX built — [publication pending](docs/release/v0.1.0.md) |
+| M2 Web + Eval | Jan–Feb 2027 | ESD AI Web via docker compose | complete |
+| M3 SWE.1–3 | Mar–Apr 2027 | Trace rules R1–R4 in CI | complete — enforced, 0 violations |
+| M4 SWE.5–6 | May–Jun 2027 | v0.5, full V-model demo | not started (needs `IT_`/`QT_` items, Renode/QEMU) |
+| M5 Products + Hardening | Jul–Sep 2027 | v1.0 release | not started |
+
+Measured gate results, defects found and reproduction commands:
+[docs/eval/gate-status-M1-M3.md](docs/eval/gate-status-M1-M3.md).
 
 ---
 

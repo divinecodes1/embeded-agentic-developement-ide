@@ -1,0 +1,22 @@
+{
+  "id": "EVAL-M2-012",
+  "suite": "SWE.2",
+  "prompt": "Reject an architecture element with an invalid satisfies link type",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "R2",
+    "assertions": [
+      "type-invalid link is rejected before persistence"
+    ]
+  },
+  "check": {
+    "oracle": "link_typing",
+    "spec": {
+      "from_id": "SWA_001",
+      "to_id": "DD_001",
+      "link_type": "satisfies"
+    }
+  }
+}

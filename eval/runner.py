@@ -1,264 +1,194 @@
-"""
-ESD AI Eval Framework — agent quality evaluation runner.
+"""EmbedBench-lite — agent and platform quality evaluation runner.
 
-Measures how well each ESD AI agent performs its task against
-golden reference workspaces. Each eval case specifies:
-  - The agent/tool to invoke
-  - The input workspace (or a factory that creates one)
-  - Expected output assertions
+Each task in eval/tasks/ names an oracle in eval/oracles.py. An oracle drives
+the real MCP tool implementations against a scratch workspace and asserts an
+observable outcome, so a task scores only when the platform genuinely behaves
+as specified. Task metadata is never its own evidence.
 
 Usage:
     python -m eval.runner run --suite all
-    python -m eval.runner run --suite requirements
-    python -m eval.runner report --last
+    python -m eval.runner run --suite SWE.1 --save
+    python -m eval.runner run --suite all --check-baseline
+    python -m eval.runner baseline --write
+    python -m eval.runner suites
 """
 from __future__ import annotations
 
-import asyncio
+import argparse
 import json
 import sys
+import tempfile
 import time
 import traceback
-import tempfile
-import uuid
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Callable, Awaitable, Optional
+from typing import Any
 
-# ── Case definition ───────────────────────────────────────────────────────────
+from eval.oracles import ORACLES
+from eval.report import build_report, check_baseline, render_markdown
+
+REPO = Path(__file__).resolve().parents[1]
+TASKS_DIR = Path(__file__).resolve().parent / "tasks"
+BASELINE_PATH = Path(__file__).resolve().parent / "baseline.json"
+
 
 @dataclass
 class EvalCase:
     id: str
     suite: str
     description: str
-    fn: Callable[[str], Awaitable[dict]]  # fn(workspace) -> result dict
-
-    def __post_init__(self) -> None:
-        pass
+    oracle: str
+    spec: dict[str, Any]
 
 
 @dataclass
 class EvalResult:
     case_id: str
-    status: str           # "pass" | "fail" | "error"
-    score: float          # 0.0 – 1.0
+    suite: str
+    status: str            # "pass" | "fail" | "error"
+    score: float           # 0.0 to 1.0
     details: str
     duration_ms: int
     assertions: list[dict] = field(default_factory=list)
 
 
-# ── Assertion helpers ─────────────────────────────────────────────────────────
-
-def assert_field(result: dict, key: str, expected=None) -> dict:
-    ok = key in result
-    if ok and expected is not None:
-        ok = result[key] == expected
-    return {"assertion": f"field '{key}' {'==' + repr(expected) if expected is not None else 'exists'}", "ok": ok}
-
-
-def assert_status_pass(result: dict) -> dict:
-    ok = result.get("status") == "pass"
-    return {"assertion": "status == 'pass'", "ok": ok, "got": result.get("status")}
-
-
-def assert_contains(result: dict, key: str, value) -> dict:
-    items = result.get(key, [])
-    ok = value in items
-    return {"assertion": f"'{value}' in {key}", "ok": ok}
+def load_cases() -> list[EvalCase]:
+    """Load the task corpus. A malformed or unbound task is a hard error."""
+    cases: list[EvalCase] = []
+    for path in sorted(TASKS_DIR.glob("*.json")):
+        task = json.loads(path.read_text(encoding="utf-8"))
+        check = task.get("check")
+        if not isinstance(check, dict) or check.get("oracle") not in ORACLES:
+            raise ValueError(f"{path.name}: task is not bound to a known oracle")
+        if len(str(task.get("prompt", ""))) < 30:
+            raise ValueError(f"{path.name}: task prompt is not a meaningful specification")
+        cases.append(EvalCase(
+            id=str(task["id"]), suite=str(task.get("suite", "unknown")),
+            description=str(task["prompt"]), oracle=check["oracle"],
+            spec=dict(check.get("spec", {}))))
+    return cases
 
 
-# ── Eval suites ───────────────────────────────────────────────────────────────
-
-async def _eval_reqs_parse_empty(ws: str) -> dict:
-    from esd_mcp_reqs.server import parse_needs
-    raw = await parse_needs(workspace=ws)
-    result = json.loads(raw)
-    assertions = [
-        assert_field(result, "needs"),
-        assert_field(result, "total"),
-        {"assertion": "total == 0", "ok": result.get("total") == 0},
-    ]
-    score = sum(1 for a in assertions if a["ok"]) / len(assertions)
-    return {"status": "pass" if score == 1.0 else "fail", "score": score, "assertions": assertions}
-
-
-async def _eval_reqs_create_swrq(ws: str) -> dict:
-    from esd_mcp_reqs.server import create_need, parse_needs
-    await create_need(workspace=ws, need_type="SWRQ",
-                      title="The system SHALL log at 100 Hz",
-                      description="Evaluation test requirement.", status="proposed")
-    raw = await parse_needs(workspace=ws)
-    result = json.loads(raw)
-    swrq_count = result.get("by_type", {}).get("SWRQ", 0)
-    assertions = [
-        {"assertion": "SWRQ_001 created", "ok": swrq_count >= 1},
-        assert_field(result, "total"),
-        {"assertion": "total >= 1", "ok": result.get("total", 0) >= 1},
-    ]
-    score = sum(1 for a in assertions if a["ok"]) / len(assertions)
-    return {"status": "pass" if score == 1.0 else "fail", "score": score, "assertions": assertions}
-
-
-async def _eval_trace_gap_report_no_needs(ws: str) -> dict:
-    from esd_mcp_trace.server import gap_report
-    raw = await gap_report(workspace=ws)
-    result = json.loads(raw)
-    assertions = [
-        assert_field(result, "violations"),
-        assert_field(result, "status"),
-        {"assertion": "has R0 violation (no needs.json)", "ok": any(
-            v.get("rule") == "R0" for v in result.get("violations", [])
-        )},
-    ]
-    score = sum(1 for a in assertions if a["ok"]) / len(assertions)
-    return {"status": "pass" if score >= 0.67 else "fail", "score": score, "assertions": assertions}
-
-
-async def _eval_build_schema(ws: str) -> dict:
-    from unittest.mock import patch, MagicMock
-    from esd_mcp_build.server import configure
-    with patch("subprocess.run") as mock_run:
-        mock_run.return_value = MagicMock(returncode=0, stdout="Done", stderr="")
-        raw = await configure(workspace=ws, preset="host-test")
-    result = json.loads(raw)
-    assertions = [
-        assert_status_pass(result),
-        assert_field(result, "duration_ms"),
-        assert_field(result, "tool_versions"),
-        assert_field(result, "summary"),
-    ]
-    score = sum(1 for a in assertions if a["ok"]) / len(assertions)
-    return {"status": "pass" if score == 1.0 else "fail", "score": score, "assertions": assertions}
-
-
-async def _eval_coverage_thresholds(ws: str) -> dict:
-    from unittest.mock import patch, MagicMock
-    from esd_mcp_coverage.server import report
-    with patch("subprocess.run") as mock_run, patch("shutil.which", return_value="/usr/bin/gcovr"):
-        mock_run.return_value = MagicMock(returncode=0, stdout="", stderr="")
-        raw = await report(workspace=ws)
-    result = json.loads(raw)
-    assertions = [
-        assert_field(result, "line_threshold"),
-        assert_field(result, "branch_threshold"),
-        {"assertion": "line_threshold == 90.0", "ok": result.get("line_threshold") == 90.0},
-        {"assertion": "branch_threshold == 80.0", "ok": result.get("branch_threshold") == 80.0},
-    ]
-    score = sum(1 for a in assertions if a["ok"]) / len(assertions)
-    return {"status": "pass" if score == 1.0 else "fail", "score": score, "assertions": assertions}
-
-
-# ── Case registry ─────────────────────────────────────────────────────────────
-
-ALL_CASES: list[EvalCase] = [
-    EvalCase("EVAL_REQS_001", "requirements", "parse_needs on empty workspace returns empty graph", _eval_reqs_parse_empty),
-    EvalCase("EVAL_REQS_002", "requirements", "create_need(SWRQ) creates item and parse finds it", _eval_reqs_create_swrq),
-    EvalCase("EVAL_TRACE_001", "traceability", "gap_report with no needs.json returns R0 violation", _eval_trace_gap_report_no_needs),
-    EvalCase("EVAL_BUILD_001", "build", "configure() returns GateResult schema with all required fields", _eval_build_schema),
-    EvalCase("EVAL_COV_001", "coverage", "report() thresholds are 90% line / 80% branch", _eval_coverage_thresholds),
-]
-
-SUITES: dict[str, list[EvalCase]] = {}
-for case in ALL_CASES:
-    SUITES.setdefault(case.suite, []).append(case)
-SUITES["all"] = ALL_CASES
-
-
-# ── Runner ────────────────────────────────────────────────────────────────────
-
-async def run_case(case: EvalCase) -> EvalResult:
-    t0 = time.monotonic()
-    with tempfile.TemporaryDirectory() as ws:
+def run_case(case: EvalCase) -> EvalResult:
+    started = time.monotonic()
+    with tempfile.TemporaryDirectory() as workspace:
         try:
-            outcome = await case.fn(ws)
-            duration = int((time.monotonic() - t0) * 1000)
+            assertions = ORACLES[case.oracle](workspace, case.spec)
+            if not assertions:
+                raise ValueError("oracle produced no assertions")
+            score = sum(1 for a in assertions if a["ok"]) / len(assertions)
             return EvalResult(
-                case_id=case.id,
-                status=outcome.get("status", "fail"),
-                score=outcome.get("score", 0.0),
-                details=case.description,
-                duration_ms=duration,
-                assertions=outcome.get("assertions", []),
-            )
-        except Exception as exc:
-            duration = int((time.monotonic() - t0) * 1000)
+                case_id=case.id, suite=case.suite,
+                status="pass" if score == 1.0 else "fail",
+                score=round(score, 4), details=case.description,
+                duration_ms=int((time.monotonic() - started) * 1000),
+                assertions=assertions)
+        except Exception:
             return EvalResult(
-                case_id=case.id, status="error", score=0.0,
-                details=traceback.format_exc(),
-                duration_ms=duration,
-            )
+                case_id=case.id, suite=case.suite, status="error", score=0.0,
+                details=traceback.format_exc()[-2000:],
+                duration_ms=int((time.monotonic() - started) * 1000))
 
 
-async def run_suite(suite_name: str = "all") -> list[EvalResult]:
-    cases = SUITES.get(suite_name, [])
+def run_suite(suite: str = "all") -> list[EvalResult]:
+    cases = load_cases()
+    if suite != "all":
+        cases = [c for c in cases if c.suite == suite]
     if not cases:
-        print(f"No cases in suite '{suite_name}'. Available: {list(SUITES.keys())}")
-        return []
+        raise SystemExit(f"No cases in suite '{suite}'")
     results = []
     for case in cases:
-        print(f"  [{case.id}] {case.description[:60]}…", flush=True)
-        result = await run_case(case)
-        symbol = "✓" if result.status == "pass" else "✗"
-        print(f"  {symbol} {result.status} (score={result.score:.2f}, {result.duration_ms}ms)", flush=True)
+        result = run_case(case)
+        mark = "PASS" if result.status == "pass" else result.status.upper()
+        print(f"  [{mark:5}] {case.id}  {case.suite:9} {case.description[:58]}"
+              f"  ({result.score:.2f}, {result.duration_ms}ms)", flush=True)
+        if result.status == "error":
+            print(f"          {result.details.strip().splitlines()[-1][:140]}", flush=True)
+        for assertion in result.assertions:
+            if not assertion["ok"]:
+                print(f"          FAILED: {assertion['assertion']} "
+                      f"(got {assertion.get('got')!r})", flush=True)
         results.append(result)
     return results
 
 
-def print_report(results: list[EvalResult]) -> None:
-    passed = sum(1 for r in results if r.status == "pass")
-    total = len(results)
-    avg_score = sum(r.score for r in results) / total if total else 0.0
-    print(f"\n{'=' * 60}")
-    print(f"  ESD AI Eval Report: {passed}/{total} passed, avg score={avg_score:.2f}")
-    print(f"{'=' * 60}")
-    for r in results:
-        icon = "✅" if r.status == "pass" else ("❌" if r.status == "fail" else "💥")
-        print(f"  {icon} {r.case_id} — {r.status} ({r.score:.0%}) {r.duration_ms}ms")
-        for a in r.assertions:
-            ok = "  ✓" if a.get("ok") else "  ✗"
-            print(f"       {ok} {a['assertion']}")
-
-
-def save_report(results: list[EvalResult], output_dir: str = "evidence") -> str:
-    Path(output_dir).mkdir(parents=True, exist_ok=True)
-    path = Path(output_dir) / f"eval-{uuid.uuid4().hex[:8]}.json"
-    path.write_text(json.dumps([asdict(r) for r in results], indent=2))
-    return str(path)
-
-
-# ── CLI ───────────────────────────────────────────────────────────────────────
-
 def _cli() -> None:
-    import argparse
-    parser = argparse.ArgumentParser(description="ESD AI Eval Runner")
-    sub = parser.add_subparsers(dest="cmd")
+    parser = argparse.ArgumentParser(description="ESD AI EmbedBench-lite runner")
+    sub = parser.add_subparsers(dest="cmd", required=True)
 
-    run_p = sub.add_parser("run")
-    run_p.add_argument("--suite", default="all")
-    run_p.add_argument("--save", action="store_true")
+    run_parser = sub.add_parser("run")
+    run_parser.add_argument("--suite", default="all")
+    run_parser.add_argument("--save", action="store_true",
+                            help="write JSON evidence and the Markdown report")
+    run_parser.add_argument("--check-baseline", action="store_true",
+                            help="fail if any suite regressed beyond the tolerance")
+    run_parser.add_argument("--tolerance", type=float, default=0.02)
+    run_parser.add_argument("--model", default="deterministic-tools")
+
+    baseline_parser = sub.add_parser("baseline")
+    baseline_parser.add_argument("--write", action="store_true")
 
     sub.add_parser("suites")
     args = parser.parse_args()
 
     if args.cmd == "suites":
-        for name, cases in SUITES.items():
-            if name == "all":
-                continue
-            print(f"  {name}: {len(cases)} case(s)")
+        suites: dict[str, int] = {}
+        for case in load_cases():
+            suites[case.suite] = suites.get(case.suite, 0) + 1
+        for name, count in sorted(suites.items()):
+            print(f"  {name}: {count} case(s)")
         return
 
-    if args.cmd == "run":
-        print(f"\nRunning eval suite: {args.suite}\n")
-        results = asyncio.run(run_suite(args.suite))
-        print_report(results)
-        if args.save:
-            path = save_report(results)
-            print(f"\n  Report saved: {path}")
-        failed = sum(1 for r in results if r.status != "pass")
-        sys.exit(failed)
-    else:
-        parser.print_help()
+    if args.cmd == "baseline":
+        results = run_suite("all")
+        report = build_report([asdict(r) for r in results])
+        if args.write:
+            BASELINE_PATH.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+            print(f"\nBaseline written: {BASELINE_PATH}")
+        else:
+            print(json.dumps(report["suites"], indent=2))
+        return
+
+    print(f"\nRunning eval suite: {args.suite}\n")
+    results = run_suite(args.suite)
+    report = build_report([asdict(r) for r in results], model=args.model)
+
+    print(f"\n{'=' * 72}")
+    print(f"  Score {report['score']:.4f} — {report['passed']}/{report['cases']} cases passed")
+    for name in sorted(report["suites"]):
+        suite = report["suites"][name]
+        print(f"    {name:10} {suite['score']:.4f}  ({suite['passed']}/{suite['cases']})")
+    print(f"{'=' * 72}")
+
+    if args.save:
+        evidence = REPO / "evidence"
+        evidence.mkdir(parents=True, exist_ok=True)
+        json_path = evidence / f"eval-{report['commitSha'][:8]}.json"
+        json_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        docs = REPO / "docs" / "eval"
+        docs.mkdir(parents=True, exist_ok=True)
+        (docs / "embedbench-lite-report.md").write_text(render_markdown(report), encoding="utf-8")
+        print(f"  Evidence: {json_path}")
+        print(f"  Report:   {docs / 'embedbench-lite-report.md'}")
+
+    exit_code = 0
+    if args.check_baseline:
+        if not BASELINE_PATH.exists():
+            print("\nNo baseline recorded. Run: python -m eval.runner baseline --write")
+            exit_code = 1
+        else:
+            regressions = check_baseline(report, json.loads(BASELINE_PATH.read_text()),
+                                         args.tolerance)
+            if regressions:
+                print("\nScore regression blocks this change:")
+                for message in regressions:
+                    print(f"  - {message}")
+                exit_code = 1
+            else:
+                print("\nNo score regression against the recorded baseline.")
+
+    failed = sum(1 for r in results if r.status != "pass")
+    sys.exit(exit_code or (1 if failed else 0))
 
 
 if __name__ == "__main__":

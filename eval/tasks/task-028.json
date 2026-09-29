@@ -1,0 +1,18 @@
+{
+  "id": "EVAL-M2-028",
+  "suite": "M2-web",
+  "prompt": "Compare two model evaluation records without inventing missing scores",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "G1",
+    "assertions": [
+      "comparison fails closed when model records are absent"
+    ]
+  },
+  "check": {
+    "oracle": "model_comparison",
+    "spec": {}
+  }
+}

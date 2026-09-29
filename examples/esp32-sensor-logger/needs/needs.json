@@ -1,0 +1,312 @@
+{
+  "needs": {
+    "SHUC_001": {
+      "id": "SHUC_001",
+      "title": "Log sensor data continuously during vehicle operation",
+      "type": "stakeholder_use_case",
+      "status": "approved",
+      "links": {}
+    },
+    "SHUC_002": {
+      "id": "SHUC_002",
+      "title": "Validate sensor data before transmission",
+      "type": "stakeholder_use_case",
+      "status": "approved",
+      "links": {}
+    },
+    "SHUC_003": {
+      "id": "SHUC_003",
+      "title": "Detect and report battery under-voltage",
+      "type": "stakeholder_use_case",
+      "status": "approved",
+      "links": {}
+    },
+    "SHUC_004": {
+      "id": "SHUC_004",
+      "title": "Provide reliable packet framing over UART",
+      "type": "stakeholder_use_case",
+      "status": "approved",
+      "links": {}
+    },
+    "SWRQ_001": {
+      "id": "SWRQ_001",
+      "title": "Sample IMU at 100 Hz",
+      "type": "sw_requirement",
+      "status": "approved",
+      "links": { "derives_from": ["SHUC_001"] }
+    },
+    "SWRQ_002": {
+      "id": "SWRQ_002",
+      "title": "Sample rotary encoder at 100 Hz",
+      "type": "sw_requirement",
+      "status": "approved",
+      "links": { "derives_from": ["SHUC_001"] }
+    },
+    "SWRQ_003": {
+      "id": "SWRQ_003",
+      "title": "Sample battery voltage at 1 Hz",
+      "type": "sw_requirement",
+      "status": "approved",
+      "links": { "derives_from": ["SHUC_001", "SHUC_003"] }
+    },
+    "SWRQ_004": {
+      "id": "SWRQ_004",
+      "title": "Pack sensor data into a validated 28-byte packet",
+      "type": "sw_requirement",
+      "status": "approved",
+      "links": { "derives_from": ["SHUC_001", "SHUC_004"] }
+    },
+    "SWRQ_005": {
+      "id": "SWRQ_005",
+      "title": "Validate packet fields before transmission",
+      "type": "sw_requirement",
+      "status": "approved",
+      "links": { "derives_from": ["SHUC_002"] }
+    },
+    "SWRQ_006": {
+      "id": "SWRQ_006",
+      "title": "Buffer packets in a power-of-two SPSC ring buffer",
+      "type": "sw_requirement",
+      "status": "approved",
+      "links": { "derives_from": ["SHUC_001", "SHUC_004"] }
+    },
+    "SWRQ_007": {
+      "id": "SWRQ_007",
+      "title": "Alert host on battery under-voltage",
+      "type": "sw_requirement",
+      "status": "approved",
+      "links": { "derives_from": ["SHUC_003"] }
+    },
+    "SWRQ_008": {
+      "id": "SWRQ_008",
+      "title": "Transmit packets over UART at 921600 baud",
+      "type": "sw_requirement",
+      "status": "approved",
+      "links": { "derives_from": ["SHUC_004"] }
+    },
+    "SWA_001": {
+      "id": "SWA_001",
+      "title": "IMU Sensor Acquisition",
+      "type": "sw_architecture",
+      "status": "approved",
+      "links": { "satisfies": ["SWRQ_001"] }
+    },
+    "SWA_002": {
+      "id": "SWA_002",
+      "title": "Encoder Position Acquisition",
+      "type": "sw_architecture",
+      "status": "approved",
+      "links": { "satisfies": ["SWRQ_002"] }
+    },
+    "SWA_003": {
+      "id": "SWA_003",
+      "title": "Battery Monitor",
+      "type": "sw_architecture",
+      "status": "approved",
+      "links": { "satisfies": ["SWRQ_003", "SWRQ_007"] }
+    },
+    "SWA_004": {
+      "id": "SWA_004",
+      "title": "Packet Serialisation",
+      "type": "sw_architecture",
+      "status": "approved",
+      "links": { "satisfies": ["SWRQ_004"] }
+    },
+    "SWA_005": {
+      "id": "SWA_005",
+      "title": "Data Validation",
+      "type": "sw_architecture",
+      "status": "approved",
+      "links": { "satisfies": ["SWRQ_005"] }
+    },
+    "SWA_006": {
+      "id": "SWA_006",
+      "title": "SPSC Ring Buffer",
+      "type": "sw_architecture",
+      "status": "approved",
+      "links": { "satisfies": ["SWRQ_006"] }
+    },
+    "SWA_007": {
+      "id": "SWA_007",
+      "title": "UART Transport",
+      "type": "sw_architecture",
+      "status": "proposed",
+      "links": { "satisfies": ["SWRQ_008"] }
+    },
+    "DD_001": {
+      "id": "DD_001",
+      "title": "packet_crc16",
+      "type": "sw_design",
+      "status": "approved",
+      "links": { "refines": ["SWA_004"] }
+    },
+    "DD_002": {
+      "id": "DD_002",
+      "title": "packet_serialise",
+      "type": "sw_design",
+      "status": "approved",
+      "links": { "refines": ["SWA_004"] }
+    },
+    "DD_003": {
+      "id": "DD_003",
+      "title": "packet_deserialise",
+      "type": "sw_design",
+      "status": "approved",
+      "links": { "refines": ["SWA_004"] }
+    },
+    "DD_004": {
+      "id": "DD_004",
+      "title": "validation_check_packet",
+      "type": "sw_design",
+      "status": "approved",
+      "links": { "refines": ["SWA_005"] }
+    },
+    "DD_005": {
+      "id": "DD_005",
+      "title": "validation_check_battery_mv",
+      "type": "sw_design",
+      "status": "approved",
+      "links": { "refines": ["SWA_003"] }
+    },
+    "DD_006": {
+      "id": "DD_006",
+      "title": "ringbuf_init",
+      "type": "sw_design",
+      "status": "approved",
+      "links": { "refines": ["SWA_006"] }
+    },
+    "DD_007": {
+      "id": "DD_007",
+      "title": "ringbuf_write",
+      "type": "sw_design",
+      "status": "approved",
+      "links": { "refines": ["SWA_006"] }
+    },
+    "DD_008": {
+      "id": "DD_008",
+      "title": "ringbuf_read",
+      "type": "sw_design",
+      "status": "approved",
+      "links": { "refines": ["SWA_006"] }
+    },
+    "DD_009": {
+      "id": "DD_009",
+      "title": "sensor_acquisition_task",
+      "type": "sw_design",
+      "status": "approved",
+      "links": { "refines": ["SWA_001", "SWA_002"] }
+    },
+    "DD_010": {
+      "id": "DD_010",
+      "title": "uart_transport_task",
+      "type": "sw_design",
+      "status": "proposed",
+      "links": { "refines": ["SWA_007"] }
+    },
+    "TC_001": {
+      "id": "TC_001",
+      "title": "CRC-16 empty buffer returns 0xFFFF",
+      "type": "test_case",
+      "status": "approved",
+      "links": { "verified_by": ["DD_001"] }
+    },
+    "TC_002": {
+      "id": "TC_002",
+      "title": "CRC-16 known vector 0x29B1",
+      "type": "test_case",
+      "status": "approved",
+      "links": { "verified_by": ["DD_001"] }
+    },
+    "TC_003": {
+      "id": "TC_003",
+      "title": "packet_serialise round-trip all fields",
+      "type": "test_case",
+      "status": "approved",
+      "links": { "verified_by": ["DD_002", "DD_003"] }
+    },
+    "TC_004": {
+      "id": "TC_004",
+      "title": "packet_deserialise fails on corrupt CRC",
+      "type": "test_case",
+      "status": "approved",
+      "links": { "verified_by": ["DD_003"] }
+    },
+    "TC_005": {
+      "id": "TC_005",
+      "title": "validation_check_packet returns VAL_OK for valid packet",
+      "type": "test_case",
+      "status": "approved",
+      "links": { "verified_by": ["DD_004"] }
+    },
+    "TC_006": {
+      "id": "TC_006",
+      "title": "validation returns VAL_ERR_MAGIC on bad magic",
+      "type": "test_case",
+      "status": "approved",
+      "links": { "verified_by": ["DD_004"] }
+    },
+    "TC_007": {
+      "id": "TC_007",
+      "title": "validation returns VAL_ERR_BATTERY on low battery",
+      "type": "test_case",
+      "status": "approved",
+      "links": { "verified_by": ["DD_004", "DD_005"] }
+    },
+    "TC_008": {
+      "id": "TC_008",
+      "title": "validation returns VAL_ERR_IMU on out-of-range IMU",
+      "type": "test_case",
+      "status": "approved",
+      "links": { "verified_by": ["DD_004"] }
+    },
+    "TC_009": {
+      "id": "TC_009",
+      "title": "ringbuf_init fails with non-power-of-two capacity",
+      "type": "test_case",
+      "status": "approved",
+      "links": { "verified_by": ["DD_006"] }
+    },
+    "TC_010": {
+      "id": "TC_010",
+      "title": "ringbuf_write returns false when full",
+      "type": "test_case",
+      "status": "approved",
+      "links": { "verified_by": ["DD_007"] }
+    },
+    "TC_011": {
+      "id": "TC_011",
+      "title": "ringbuf_read returns false when empty",
+      "type": "test_case",
+      "status": "approved",
+      "links": { "verified_by": ["DD_008"] }
+    },
+    "TC_012": {
+      "id": "TC_012",
+      "title": "ringbuf FIFO ordering preserved through wrap-around",
+      "type": "test_case",
+      "status": "approved",
+      "links": { "verified_by": ["DD_007", "DD_008"] }
+    },
+    "TC_013": {
+      "id": "TC_013",
+      "title": "Nominal acquisition pipeline: serialise to ringbuf to deserialise",
+      "type": "test_case",
+      "status": "approved",
+      "links": { "verified_by": ["SWA_004", "SWA_006"] }
+    },
+    "TC_014": {
+      "id": "TC_014",
+      "title": "Fault injection: invalid packets discarded from ring buffer",
+      "type": "test_case",
+      "status": "approved",
+      "links": { "verified_by": ["SWA_004", "SWA_005"] }
+    },
+    "TC_015": {
+      "id": "TC_015",
+      "title": "Ring buffer overflow does not corrupt existing data",
+      "type": "test_case",
+      "status": "approved",
+      "links": { "verified_by": ["SWA_006"] }
+    }
+  }
+}

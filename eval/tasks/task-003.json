@@ -1,0 +1,29 @@
+{
+  "id": "EVAL-M2-003",
+  "suite": "SWE.1",
+  "prompt": "Map a battery voltage requirement to its originating stakeholder need",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "R1",
+    "assertions": [
+      "SWRQ link resolves to an existing SHUC"
+    ]
+  },
+  "check": {
+    "oracle": "trace_rule",
+    "spec": {
+      "rules": [
+        "R1"
+      ],
+      "omit": [
+        "SHUC_001"
+      ],
+      "expect_rules": [
+        "R1"
+      ],
+      "expect_item": "SWRQ_001"
+    }
+  }
+}

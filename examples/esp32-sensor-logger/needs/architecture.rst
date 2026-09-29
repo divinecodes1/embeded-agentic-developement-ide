@@ -13,7 +13,7 @@ Sensor Acquisition Layer
 
 .. sw_architecture:: SWA_001 IMU Sensor Acquisition
    :status: approved
-   :satisfies: SWRQ_001, SWRQ_002
+   :satisfies: SWRQ_001
 
    Acquires accelerometer and gyroscope data from the IMU via the HAL interface
    ``hal_imu_read()``. Runs at 100 Hz in a dedicated FreeRTOS task. Validates
@@ -28,7 +28,7 @@ Sensor Acquisition Layer
 
 .. sw_architecture:: SWA_002 Encoder Position Acquisition
    :status: approved
-   :satisfies: SWRQ_001, SWRQ_003
+   :satisfies: SWRQ_002
 
    Acquires wheel encoder tick counts via ``hal_encoder_read()``. Accumulates
    ticks into a signed 32-bit odometry counter with rollover handling. Runs in
@@ -38,11 +38,12 @@ Sensor Acquisition Layer
 
 .. sw_architecture:: SWA_003 Battery Monitor
    :status: approved
-   :satisfies: SWRQ_004
+   :satisfies: SWRQ_003, SWRQ_007
 
    Reads battery voltage in millivolts via ``hal_battery_read_mv()``. Checks
-   the value against the range [3000 mV, 4200 mV]. Provides low-battery
-   warning flag to the data packaging layer.
+   the value against the range [3000 mV, 4200 mV]. When voltage drops below
+   BATTERY_MV_MIN (3000 mV), signals a LOW_BATTERY condition to the transport
+   layer.
 
    **Interface:** ``hal_battery.h`` / ``hal_battery_stub.c``
 
@@ -51,12 +52,12 @@ Data Packaging and Integrity
 
 .. sw_architecture:: SWA_004 Sensor Packet Serialisation
    :status: approved
-   :satisfies: SWRQ_005, SWRQ_006
+   :satisfies: SWRQ_004
 
-   Serialises the ``SensorPacket`` struct to a fixed-size byte frame using
-   ``packet_serialise()``. Computes CRC-16/CCITT-FALSE over the payload using
-   ``packet_crc16()``. The receiver verifies the CRC and discards corrupt
-   frames using ``packet_deserialise()``.
+   Serialises the ``SensorPacket`` struct to a fixed-size 28-byte wire frame
+   using ``packet_serialise()``. Computes CRC-16/CCITT-FALSE over the first 26
+   bytes using ``packet_crc16()``. The receiver verifies the CRC and discards
+   corrupt frames using ``packet_deserialise()``.
 
    **Interface:** ``packet.h``
 
@@ -64,7 +65,7 @@ Data Packaging and Integrity
 
 .. sw_architecture:: SWA_005 Data Validation
    :status: approved
-   :satisfies: SWRQ_007
+   :satisfies: SWRQ_005
 
    Validates each ``SensorPacket`` frame before enqueue:
 
@@ -80,7 +81,7 @@ Buffering and Transport
 
 .. sw_architecture:: SWA_006 SPSC Ring Buffer
    :status: approved
-   :satisfies: SWRQ_008
+   :satisfies: SWRQ_006
 
    A lock-free single-producer single-consumer ring buffer (capacity must be a
    power-of-two) holds ``SensorPacket`` frames between the acquisition task
@@ -94,11 +95,11 @@ Buffering and Transport
    - ``ringbuf_write`` returns false (does not overwrite) when full.
    - ``ringbuf_read`` returns false when empty.
 
-.. sw_architecture:: SWA_007 Transport Layer (ESP-NOW / UART)
+.. sw_architecture:: SWA_007 Transport Layer (UART)
    :status: proposed
    :satisfies: SWRQ_008
 
-   Dequeues serialised packets from the ring buffer and transmits them via
-   ESP-NOW (wireless peer-to-peer) or UART (wired debug). Active from M4.
+   Dequeues serialised packets from the ring buffer and transmits them over
+   UART0 at 921600 baud, 8N1, no flow control (DD_010).
 
-   **Interface:** TBD — defined in M3 design sprint.
+   **Interface:** ``main.c`` / ``driver/uart.h`` (ESP-IDF)

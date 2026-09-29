@@ -1,0 +1,1140 @@
+{
+  "schema": "esd-ai/eval-report@1",
+  "timestamp": "2026-09-28T22:38:53.798467+00:00",
+  "commitSha": "6983d477148341eafdc96b79f0903682fb91d352",
+  "model": "deterministic-tools",
+  "cases": 30,
+  "passed": 30,
+  "score": 1.0,
+  "suites": {
+    "SWE.1": {
+      "cases": 5,
+      "passed": 5,
+      "score": 1.0,
+      "case_ids": [
+        "EVAL-M2-001",
+        "EVAL-M2-002",
+        "EVAL-M2-003",
+        "EVAL-M2-004",
+        "EVAL-M2-005"
+      ]
+    },
+    "SWE.2": {
+      "cases": 7,
+      "passed": 7,
+      "score": 1.0,
+      "case_ids": [
+        "EVAL-M2-006",
+        "EVAL-M2-007",
+        "EVAL-M2-008",
+        "EVAL-M2-009",
+        "EVAL-M2-010",
+        "EVAL-M2-011",
+        "EVAL-M2-012"
+      ]
+    },
+    "SWE.3": {
+      "cases": 6,
+      "passed": 6,
+      "score": 1.0,
+      "case_ids": [
+        "EVAL-M2-013",
+        "EVAL-M2-014",
+        "EVAL-M2-015",
+        "EVAL-M2-016",
+        "EVAL-M2-017",
+        "EVAL-M2-018"
+      ]
+    },
+    "M1-gates": {
+      "cases": 6,
+      "passed": 6,
+      "score": 1.0,
+      "case_ids": [
+        "EVAL-M2-019",
+        "EVAL-M2-020",
+        "EVAL-M2-021",
+        "EVAL-M2-022",
+        "EVAL-M2-023",
+        "EVAL-M2-024"
+      ]
+    },
+    "M2-web": {
+      "cases": 6,
+      "passed": 6,
+      "score": 1.0,
+      "case_ids": [
+        "EVAL-M2-025",
+        "EVAL-M2-026",
+        "EVAL-M2-027",
+        "EVAL-M2-028",
+        "EVAL-M2-029",
+        "EVAL-M2-030"
+      ]
+    }
+  },
+  "results": [
+    {
+      "case_id": "EVAL-M2-001",
+      "suite": "SWE.1",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Extract a stakeholder use case and a testable software requirement from an embedded sensor safety statement",
+      "duration_ms": 1879,
+      "assertions": [
+        {
+          "assertion": "gap_report reports rules [] and nothing else",
+          "ok": true,
+          "got": []
+        },
+        {
+          "assertion": "result status matches whether violations exist",
+          "ok": true,
+          "got": "pass"
+        },
+        {
+          "assertion": "report states which rules were evaluated",
+          "ok": true,
+          "got": [
+            "R1"
+          ]
+        },
+        {
+          "assertion": "report states which rules were not evaluated",
+          "ok": true,
+          "got": [
+            "R2",
+            "R3",
+            "R4",
+            "R5",
+            "R6",
+            "R7"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-002",
+      "suite": "SWE.1",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Detect an ambiguous requirement and rewrite it with a numeric timing bound and verification method",
+      "duration_ms": 78,
+      "assertions": [
+        {
+          "assertion": "lint produces a finding for this requirement",
+          "ok": true,
+          "got": "SWRQ_001: ambiguous or unfinished requirement wording"
+        },
+        {
+          "assertion": "finding mentions 'ambiguous'",
+          "ok": true,
+          "got": "SWRQ_001: ambiguous or unfinished requirement wording"
+        },
+        {
+          "assertion": "need count is reported",
+          "ok": true,
+          "got": 2
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-003",
+      "suite": "SWE.1",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Map a battery voltage requirement to its originating stakeholder need",
+      "duration_ms": 66,
+      "assertions": [
+        {
+          "assertion": "gap_report reports rules ['R1'] and nothing else",
+          "ok": true,
+          "got": [
+            "R1"
+          ]
+        },
+        {
+          "assertion": "result status matches whether violations exist",
+          "ok": true,
+          "got": "fail"
+        },
+        {
+          "assertion": "report states which rules were evaluated",
+          "ok": true,
+          "got": [
+            "R1"
+          ]
+        },
+        {
+          "assertion": "report states which rules were not evaluated",
+          "ok": true,
+          "got": [
+            "R2",
+            "R3",
+            "R4",
+            "R5",
+            "R6",
+            "R7"
+          ]
+        },
+        {
+          "assertion": "violation names SWRQ_001",
+          "ok": true,
+          "got": [
+            "SWRQ_001"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-004",
+      "suite": "SWE.1",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Reject a requirement whose verification method is missing",
+      "duration_ms": 48,
+      "assertions": [
+        {
+          "assertion": "lint produces a finding for this requirement",
+          "ok": true,
+          "got": "SWRQ_001: requirement lacks a SHALL statement"
+        },
+        {
+          "assertion": "finding mentions 'SHALL'",
+          "ok": true,
+          "got": "SWRQ_001: requirement lacks a SHALL statement"
+        },
+        {
+          "assertion": "need count is reported",
+          "ok": true,
+          "got": 2
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-005",
+      "suite": "SWE.1",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Preserve identifiers while normalizing a Sphinx needs export",
+      "duration_ms": 0,
+      "assertions": [
+        {
+          "assertion": "both identifiers survive normalisation",
+          "ok": true,
+          "got": [
+            "SHUC_001",
+            "SWRQ_001"
+          ]
+        },
+        {
+          "assertion": "directive names map to canonical types",
+          "ok": true,
+          "got": "SWRQ"
+        },
+        {
+          "assertion": "typed links are preserved",
+          "ok": true,
+          "got": {
+            "derives_from": [
+              "SHUC_001"
+            ]
+          }
+        },
+        {
+          "assertion": "a missing current_version is an error, not an empty graph",
+          "ok": true,
+          "got": null
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-006",
+      "suite": "SWE.2",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Allocate a packet validation requirement to a ring-buffer architecture element",
+      "duration_ms": 71,
+      "assertions": [
+        {
+          "assertion": "gap_report reports rules [] and nothing else",
+          "ok": true,
+          "got": []
+        },
+        {
+          "assertion": "result status matches whether violations exist",
+          "ok": true,
+          "got": "pass"
+        },
+        {
+          "assertion": "report states which rules were evaluated",
+          "ok": true,
+          "got": [
+            "R2"
+          ]
+        },
+        {
+          "assertion": "report states which rules were not evaluated",
+          "ok": true,
+          "got": [
+            "R1",
+            "R3",
+            "R4",
+            "R5",
+            "R6",
+            "R7"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-007",
+      "suite": "SWE.2",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Identify a dangling architecture link in an allocation matrix",
+      "duration_ms": 109,
+      "assertions": [
+        {
+          "assertion": "satisfies SWA_001->SWRQ_404 is rejected",
+          "ok": true,
+          "got": "Both link endpoints must exist"
+        },
+        {
+          "assertion": "the rejection explains the problem",
+          "ok": true,
+          "got": "Both link endpoints must exist"
+        },
+        {
+          "assertion": "the untouched graph still validates",
+          "ok": true,
+          "got": "pass"
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-008",
+      "suite": "SWE.2",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Create an interface contract for the UART transport boundary",
+      "duration_ms": 155,
+      "assertions": [
+        {
+          "assertion": "create_need refuses to create an approved artifact",
+          "ok": true,
+          "got": "error"
+        },
+        {
+          "assertion": "create_need accepts a proposed artifact",
+          "ok": true,
+          "got": "created"
+        },
+        {
+          "assertion": "a proposed artifact is not silently approved",
+          "ok": true,
+          "got": "SWRQ_002"
+        },
+        {
+          "assertion": "an approved artifact is immutable to agents",
+          "ok": true,
+          "got": "error"
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-009",
+      "suite": "SWE.2",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Check that every software requirement has an architecture allocation",
+      "duration_ms": 72,
+      "assertions": [
+        {
+          "assertion": "gap_report reports rules ['R2'] and nothing else",
+          "ok": true,
+          "got": [
+            "R2"
+          ]
+        },
+        {
+          "assertion": "result status matches whether violations exist",
+          "ok": true,
+          "got": "fail"
+        },
+        {
+          "assertion": "report states which rules were evaluated",
+          "ok": true,
+          "got": [
+            "R2"
+          ]
+        },
+        {
+          "assertion": "report states which rules were not evaluated",
+          "ok": true,
+          "got": [
+            "R1",
+            "R3",
+            "R4",
+            "R5",
+            "R6",
+            "R7"
+          ]
+        },
+        {
+          "assertion": "violation names SWRQ_001",
+          "ok": true,
+          "got": [
+            "SWRQ_001"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-010",
+      "suite": "SWE.2",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Review a proposed architecture change without approving it",
+      "duration_ms": 47,
+      "assertions": [
+        {
+          "assertion": "editing an approved requirement is refused",
+          "ok": true,
+          "got": null
+        },
+        {
+          "assertion": "inventing a new approved requirement is refused",
+          "ok": true,
+          "got": null
+        },
+        {
+          "assertion": "the approved artifact is unchanged on disk",
+          "ok": true,
+          "got": null
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-011",
+      "suite": "SWE.2",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Trace a sensor acquisition component through its requirement allocation",
+      "duration_ms": 59,
+      "assertions": [
+        {
+          "assertion": "every seeded need appears in the matrix",
+          "ok": true,
+          "got": [
+            "DD_001",
+            "SHUC_001",
+            "SWA_001",
+            "SWRQ_001",
+            "UT_001"
+          ]
+        },
+        {
+          "assertion": "upward links are carried through",
+          "ok": true,
+          "got": {
+            "refines": [
+              "SWA_001"
+            ]
+          }
+        },
+        {
+          "assertion": "verification links are carried through",
+          "ok": true,
+          "got": {
+            "verifies": [
+              "DD_001"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-012",
+      "suite": "SWE.2",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Reject an architecture element with an invalid satisfies link type",
+      "duration_ms": 96,
+      "assertions": [
+        {
+          "assertion": "satisfies SWA_001->DD_001 is rejected",
+          "ok": true,
+          "got": "Invalid satisfies edge: SWA -> DD"
+        },
+        {
+          "assertion": "the rejection explains the problem",
+          "ok": true,
+          "got": "Invalid satisfies edge: SWA -> DD"
+        },
+        {
+          "assertion": "the untouched graph still validates",
+          "ok": true,
+          "got": "pass"
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-013",
+      "suite": "SWE.3",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Refine a packet serializer architecture element into detailed design",
+      "duration_ms": 64,
+      "assertions": [
+        {
+          "assertion": "gap_report reports rules [] and nothing else",
+          "ok": true,
+          "got": []
+        },
+        {
+          "assertion": "result status matches whether violations exist",
+          "ok": true,
+          "got": "pass"
+        },
+        {
+          "assertion": "report states which rules were evaluated",
+          "ok": true,
+          "got": [
+            "R3"
+          ]
+        },
+        {
+          "assertion": "report states which rules were not evaluated",
+          "ok": true,
+          "got": [
+            "R1",
+            "R2",
+            "R4",
+            "R5",
+            "R6",
+            "R7"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-014",
+      "suite": "SWE.3",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Check that each detailed design item has a source implementation tag",
+      "duration_ms": 61,
+      "assertions": [
+        {
+          "assertion": "gap_report reports rules ['R4'] and nothing else",
+          "ok": true,
+          "got": [
+            "R4"
+          ]
+        },
+        {
+          "assertion": "result status matches whether violations exist",
+          "ok": true,
+          "got": "fail"
+        },
+        {
+          "assertion": "report states which rules were evaluated",
+          "ok": true,
+          "got": [
+            "R4"
+          ]
+        },
+        {
+          "assertion": "report states which rules were not evaluated",
+          "ok": true,
+          "got": [
+            "R1",
+            "R2",
+            "R3",
+            "R5",
+            "R6",
+            "R7"
+          ]
+        },
+        {
+          "assertion": "violation names DD_001",
+          "ok": true,
+          "got": [
+            "DD_001"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-015",
+      "suite": "SWE.3",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Check that each detailed design item has a unit-test verification tag",
+      "duration_ms": 62,
+      "assertions": [
+        {
+          "assertion": "gap_report reports rules ['R4'] and nothing else",
+          "ok": true,
+          "got": [
+            "R4"
+          ]
+        },
+        {
+          "assertion": "result status matches whether violations exist",
+          "ok": true,
+          "got": "fail"
+        },
+        {
+          "assertion": "report states which rules were evaluated",
+          "ok": true,
+          "got": [
+            "R4"
+          ]
+        },
+        {
+          "assertion": "report states which rules were not evaluated",
+          "ok": true,
+          "got": [
+            "R1",
+            "R2",
+            "R3",
+            "R5",
+            "R6",
+            "R7"
+          ]
+        },
+        {
+          "assertion": "violation names DD_001",
+          "ok": true,
+          "got": [
+            "DD_001"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-016",
+      "suite": "SWE.3",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Export a trace matrix from the canonical needs graph",
+      "duration_ms": 56,
+      "assertions": [
+        {
+          "assertion": "every seeded need appears in the matrix",
+          "ok": true,
+          "got": [
+            "DD_001",
+            "SHUC_001",
+            "SWA_001",
+            "SWRQ_001",
+            "UT_001"
+          ]
+        },
+        {
+          "assertion": "upward links are carried through",
+          "ok": true,
+          "got": {
+            "refines": [
+              "SWA_001"
+            ]
+          }
+        },
+        {
+          "assertion": "verification links are carried through",
+          "ok": true,
+          "got": {
+            "verifies": [
+              "DD_001"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-017",
+      "suite": "SWE.3",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Review a detailed design proposal with upward links and constraints",
+      "duration_ms": 70,
+      "assertions": [
+        {
+          "assertion": "gap_report reports rules ['R3'] and nothing else",
+          "ok": true,
+          "got": [
+            "R3"
+          ]
+        },
+        {
+          "assertion": "result status matches whether violations exist",
+          "ok": true,
+          "got": "fail"
+        },
+        {
+          "assertion": "report states which rules were evaluated",
+          "ok": true,
+          "got": [
+            "R3"
+          ]
+        },
+        {
+          "assertion": "report states which rules were not evaluated",
+          "ok": true,
+          "got": [
+            "R1",
+            "R2",
+            "R4",
+            "R5",
+            "R6",
+            "R7"
+          ]
+        },
+        {
+          "assertion": "violation names SWA_001",
+          "ok": true,
+          "got": [
+            "SWA_001"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-018",
+      "suite": "SWE.3",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Reject a detailed design link that points to a nonexistent SWA",
+      "duration_ms": 98,
+      "assertions": [
+        {
+          "assertion": "refines DD_001->SWA_404 is rejected",
+          "ok": true,
+          "got": "Both link endpoints must exist"
+        },
+        {
+          "assertion": "the rejection explains the problem",
+          "ok": true,
+          "got": "Both link endpoints must exist"
+        },
+        {
+          "assertion": "the untouched graph still validates",
+          "ok": true,
+          "got": "pass"
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-019",
+      "suite": "M1-gates",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Run configure and build as one deterministic gate sequence",
+      "duration_ms": 56,
+      "assertions": [
+        {
+          "assertion": "a successful configure reports pass",
+          "ok": true,
+          "got": "pass"
+        },
+        {
+          "assertion": "required schema fields are present",
+          "ok": true,
+          "got": null
+        },
+        {
+          "assertion": "a nonzero build exit cannot report pass",
+          "ok": true,
+          "got": "fail"
+        },
+        {
+          "assertion": "failure detail is preserved for repair",
+          "ok": true,
+          "got": null
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-020",
+      "suite": "M1-gates",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Run MISRA analysis with a human baseline boundary",
+      "duration_ms": 25,
+      "assertions": [
+        {
+          "assertion": "an unapproved baseline is refused",
+          "ok": true,
+          "got": null
+        },
+        {
+          "assertion": "a human-signed baseline is accepted",
+          "ok": true,
+          "got": [
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        },
+        {
+          "assertion": "no baseline means every finding is new",
+          "ok": true,
+          "got": null
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-021",
+      "suite": "M1-gates",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Run unit tests and require fresh JUnit evidence",
+      "duration_ms": 27,
+      "assertions": [
+        {
+          "assertion": "a zero exit without JUnit evidence cannot pass",
+          "ok": true,
+          "got": "fail"
+        },
+        {
+          "assertion": "the missing evidence is named",
+          "ok": true,
+          "got": [
+            "missing_evidence"
+          ]
+        },
+        {
+          "assertion": "counts are reported",
+          "ok": true,
+          "got": [
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-022",
+      "suite": "M1-gates",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Calculate line and branch coverage against production thresholds",
+      "duration_ms": 64,
+      "assertions": [
+        {
+          "assertion": "a missing coverage tool is an error, not a pass",
+          "ok": true,
+          "got": "error"
+        },
+        {
+          "assertion": "a failed coverage run is an error, not a pass",
+          "ok": true,
+          "got": "error"
+        },
+        {
+          "assertion": "production thresholds are 90% line / 80% branch",
+          "ok": true,
+          "got": [
+            90.0,
+            80.0
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-023",
+      "suite": "M1-gates",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Cancel a long-running MCP tool request",
+      "duration_ms": 121,
+      "assertions": [
+        {
+          "assertion": "a failed tool call reports error, not pass",
+          "ok": true,
+          "got": "error"
+        },
+        {
+          "assertion": "the failure is explained rather than swallowed",
+          "ok": true,
+          "got": "MCPError: Connection closed"
+        },
+        {
+          "assertion": "a grouped child failure preserves every cause",
+          "ok": true,
+          "got": "RuntimeError: process exited; TimeoutError: deadline"
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-024",
+      "suite": "M1-gates",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Reject a proposal that writes outside the trusted workspace",
+      "duration_ms": 1,
+      "assertions": [
+        {
+          "assertion": "a relative path escaping the workspace is refused",
+          "ok": true,
+          "got": null
+        },
+        {
+          "assertion": "every out-of-scope proposal path is refused",
+          "ok": true,
+          "got": []
+        },
+        {
+          "assertion": "in-scope proposal paths remain writable",
+          "ok": true,
+          "got": []
+        },
+        {
+          "assertion": "HAL interface headers are never writable",
+          "ok": true,
+          "got": null
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-025",
+      "suite": "M2-web",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Open the authenticated MCP HTTP gateway with an allowed origin",
+      "duration_ms": 111,
+      "assertions": [
+        {
+          "assertion": "an unauthenticated call is rejected",
+          "ok": true,
+          "got": 401
+        },
+        {
+          "assertion": "a foreign origin is rejected",
+          "ok": true,
+          "got": 403
+        },
+        {
+          "assertion": "a rebound host is rejected",
+          "ok": true,
+          "got": 403
+        },
+        {
+          "assertion": "health needs no credentials and leaks nothing",
+          "ok": true,
+          "got": "{\"status\":\"ok\"}"
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-026",
+      "suite": "M2-web",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Stage a web proposal for review without applying it",
+      "duration_ms": 63,
+      "assertions": [
+        {
+          "assertion": "staging leaves the working file untouched",
+          "ok": true,
+          "got": null
+        },
+        {
+          "assertion": "the proposal is pending, never approved",
+          "ok": true,
+          "got": "pending"
+        },
+        {
+          "assertion": "no reviewer is fabricated",
+          "ok": true,
+          "got": null
+        },
+        {
+          "assertion": "a reviewable patch is produced",
+          "ok": true,
+          "got": null
+        },
+        {
+          "assertion": "content hashes are recorded for both sides",
+          "ok": true,
+          "got": null
+        },
+        {
+          "assertion": "model provenance is recorded",
+          "ok": true,
+          "got": null
+        },
+        {
+          "assertion": "a stale source hash is refused",
+          "ok": true,
+          "got": null
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-027",
+      "suite": "M2-web",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Check the web service container health endpoint",
+      "duration_ms": 1,
+      "assertions": [
+        {
+          "assertion": "the web service runs as a non-root user",
+          "ok": true,
+          "got": null
+        },
+        {
+          "assertion": "the web service declares a health check",
+          "ok": true,
+          "got": null
+        },
+        {
+          "assertion": "the container filesystem is read-only",
+          "ok": true,
+          "got": null
+        },
+        {
+          "assertion": "no API key is committed to the compose file",
+          "ok": true,
+          "got": null
+        },
+        {
+          "assertion": "the browser app has a real build script",
+          "ok": true,
+          "got": "theia build --mode production"
+        },
+        {
+          "assertion": "the image drops privileges before running",
+          "ok": true,
+          "got": null
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-028",
+      "suite": "M2-web",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Compare two model evaluation records without inventing missing scores",
+      "duration_ms": 0,
+      "assertions": [
+        {
+          "assertion": "both models appear in the comparison",
+          "ok": true,
+          "got": [
+            "model-a",
+            "model-b"
+          ]
+        },
+        {
+          "assertion": "a measured score is carried through",
+          "ok": true,
+          "got": null
+        },
+        {
+          "assertion": "an unmeasured suite is reported as unmeasured, not zero",
+          "ok": true,
+          "got": null
+        },
+        {
+          "assertion": "unmeasured suites are excluded from the mean",
+          "ok": true,
+          "got": 0.7
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-029",
+      "suite": "M2-web",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Render a trace violation in the web Trace Explorer",
+      "duration_ms": 64,
+      "assertions": [
+        {
+          "assertion": "gap_report reports rules ['R2'] and nothing else",
+          "ok": true,
+          "got": [
+            "R2"
+          ]
+        },
+        {
+          "assertion": "result status matches whether violations exist",
+          "ok": true,
+          "got": "fail"
+        },
+        {
+          "assertion": "report states which rules were evaluated",
+          "ok": true,
+          "got": [
+            "R2"
+          ]
+        },
+        {
+          "assertion": "report states which rules were not evaluated",
+          "ok": true,
+          "got": [
+            "R1",
+            "R3",
+            "R4",
+            "R5",
+            "R6",
+            "R7"
+          ]
+        },
+        {
+          "assertion": "violation names SWRQ_001",
+          "ok": true,
+          "got": [
+            "SWRQ_001"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-M2-030",
+      "suite": "M2-web",
+      "status": "pass",
+      "score": 1.0,
+      "details": "Export a machine-readable evaluation report with provenance",
+      "duration_ms": 42,
+      "assertions": [
+        {
+          "assertion": "the report records the tool or model under evaluation",
+          "ok": true,
+          "got": null
+        },
+        {
+          "assertion": "the report is timestamped",
+          "ok": true,
+          "got": null
+        },
+        {
+          "assertion": "the report records the commit it was produced from",
+          "ok": true,
+          "got": null
+        },
+        {
+          "assertion": "per-suite scores are machine-readable",
+          "ok": true,
+          "got": {
+            "SWE.1": {
+              "cases": 1,
+              "passed": 1,
+              "score": 1.0,
+              "case_ids": [
+                "EVAL-X"
+              ]
+            }
+          }
+        },
+        {
+          "assertion": "the overall score is reported",
+          "ok": true,
+          "got": 1.0
+        }
+      ]
+    }
+  ]
+}

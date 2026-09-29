@@ -1,17 +1,20 @@
 ---
 # Ceedling project configuration for esp32-sensor-logger host-side unit tests.
-# Run: ceedling test:all
+# Run: ceedling test:all      (Gate G3)
+#      ceedling gcov:all      (Gate G4)
 
 :project:
   :use_exceptions: FALSE
-  :use_test_preprocessor: TRUE
+  # Ceedling 1.x replaced the old boolean with an explicit mode; TRUE meant
+  # "preprocess tests and mocks", which is :all.
+  :use_test_preprocessor: :all
   :use_deep_preprocessor: :none
   :use_auxiliary_dependencies: TRUE
   :build_root: build/ceedling
   :release_build: FALSE
   :test_file_prefix: test_
   :which_ceedling: gem
-  :ceedling_version: 0.32.0
+  :ceedling_version: 1.1.9
 
 :environment: []
 
@@ -76,36 +79,41 @@
     :html_report: FALSE
     :json_report: TRUE
 
-:tools:
-  :test_compiler:
-    :executable: gcc
-    :arguments:
-      - -std=c11
-      - -Wall
-      - -Wextra
-      - -fprofile-arcs
-      - -ftest-coverage
-      - -DTEST
-      - -I"$": COLLECTION_PATHS_TEST_TOOLCHAIN_INCLUDE
-      - -I"$": COLLECTION_PATHS_TEST_SUPPORT_SOURCE_INCLUDE_VENDOR
-      - -I"$": COLLECTION_PATHS_TEST_INCLUDE_VENDOR
-      - -c "${1}"
-      - -o "${2}"
-
-  :test_linker:
-    :executable: gcc
-    :arguments:
-      - --coverage
-      - "${1}"
-      - -o "${2}"
-      - -lm
+# Ceedling 1.x resolves include paths itself; the 0.x COLLECTION_PATHS_*
+# substitution variables no longer exist, so compiler options belong here
+# rather than in an overridden :tools: block. Coverage instrumentation is
+# added by the gcov plugin for `ceedling gcov:all` (Gate G4).
+:flags:
+  :test:
+    :compile:
+      :*:
+        - -std=c11
+        - -Wall
+        - -Wextra
+  :gcov:
+    :compile:
+      :*:
+        - -std=c11
+        - -Wall
+        - -Wextra
 
 :plugins:
-  :load_paths:
-    - "#{Ceedling.load_path}"
+  # No :load_paths entry: it would require inline Ruby expansion, which
+  # Ceedling 1.x refuses unless --ruby-replacement is passed, so the gates
+  # could never run it unattended. Built-in plugins resolve automatically.
   :enabled:
-    - stdout_pretty_tests_report
+    - report_tests_pretty_stdout
+    # Gate G3 requires machine-readable evidence: esd-mcp-test:run_unit_tests
+    # refuses to pass a run that produced no fresh JUnit report, however the
+    # console output looked.
+    - report_tests_log_factory
     - module_generator
     - gcov
+
+:report_tests_log_factory:
+  :reports:
+    - junit
+  :junit:
+    :filename: report_junit.xml
 
 ...

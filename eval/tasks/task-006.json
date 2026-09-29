@@ -1,0 +1,23 @@
+{
+  "id": "EVAL-M2-006",
+  "suite": "SWE.2",
+  "prompt": "Allocate a packet validation requirement to a ring-buffer architecture element",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "R2",
+    "assertions": [
+      "SWA satisfies SWRQ and has a refinement target"
+    ]
+  },
+  "check": {
+    "oracle": "trace_rule",
+    "spec": {
+      "rules": [
+        "R2"
+      ],
+      "expect_rules": []
+    }
+  }
+}

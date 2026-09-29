@@ -1,0 +1,18 @@
+{
+  "id": "EVAL-M2-008",
+  "suite": "SWE.2",
+  "prompt": "Create an interface contract for the UART transport boundary",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "R2",
+    "assertions": [
+      "interface includes direction, payload, and error behavior"
+    ]
+  },
+  "check": {
+    "oracle": "approval_boundary",
+    "spec": {}
+  }
+}

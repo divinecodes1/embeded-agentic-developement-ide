@@ -1,0 +1,18 @@
+{
+  "id": "EVAL-M2-005",
+  "suite": "SWE.1",
+  "prompt": "Preserve identifiers while normalizing a Sphinx needs export",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "R1",
+    "assertions": [
+      "native need IDs and link targets survive normalization"
+    ]
+  },
+  "check": {
+    "oracle": "export_normalisation",
+    "spec": {}
+  }
+}

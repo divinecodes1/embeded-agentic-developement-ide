@@ -1,9 +1,15 @@
-# Root-level Python dev dependencies (MCP server testing)
+# Root-level Python dev dependencies (MCP server testing + docs)
 # Install with: pip install -r requirements-dev.txt
-ruff>=0.8.0
-mypy>=1.0.0
+# Pinned: an unpinned linter is not a deterministic gate — a new
+# release can turn a green build red with no change to the code.
+ruff==0.16.9
+mypy==1.18.2
 pytest>=8.3.0
 pytest-asyncio>=0.24.0
 mcp>=1.0.0
 pydantic>=2.0.0
 hatchling>=1.25.0
+# Sphinx + sphinx-needs for needs.json generation and docs (Gate G7)
+sphinx>=7.0.0
+sphinx-needs>=2.0.0
+sphinxcontrib-plantuml>=0.29

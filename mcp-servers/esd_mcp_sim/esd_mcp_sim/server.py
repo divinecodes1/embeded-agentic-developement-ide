@@ -20,9 +20,8 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
-from typing import Optional
 
-from mcp.server.mcpserver import MCPServer
+from esd_mcp_common import MCPServer
 from pydantic import BaseModel
 
 SERVER_NAME = "esd-mcp-sim"
@@ -47,7 +46,7 @@ class SimResult(BaseModel):
     passed_assertions: int
     failed_assertions: int
     events: list[SimEvent]
-    trace_path: Optional[str]
+    trace_path: str | None
     duration_ms: int
     tool_versions: dict[str, str]
 
@@ -77,7 +76,7 @@ class ScenarioInfo(BaseModel):
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
-def _detect_backend(firmware_path: Optional[str], scenario_path: str) -> str:
+def _detect_backend(firmware_path: str | None, scenario_path: str) -> str:
     if scenario_path.endswith(".resc"):
         return "renode"
     if "qemu" in scenario_path.lower():
@@ -144,8 +143,8 @@ def _find_scenarios(workspace: str) -> list[ScenarioInfo]:
 async def run_simulation(
     workspace: str,
     scenario: str,
-    firmware_path: Optional[str] = None,
-    backend: Optional[str] = None,
+    firmware_path: str | None = None,
+    backend: str | None = None,
     timeout_s: int = 120,
 ) -> str:
     """Run firmware under a simulator and return pass/fail with event trace (Gate G6)."""
@@ -194,7 +193,7 @@ async def run_simulation(
 @app.tool()
 async def check_sim_coverage(
     workspace: str,
-    trace_dir: Optional[str] = None,
+    trace_dir: str | None = None,
 ) -> str:
     """Parse simulation traces to report which SWA_ items have been exercised."""
     search_dir = Path(trace_dir or (Path(workspace) / "evidence"))

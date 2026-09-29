@@ -1,0 +1,23 @@
+{
+  "id": "EVAL-M2-013",
+  "suite": "SWE.3",
+  "prompt": "Refine a packet serializer architecture element into detailed design",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "R3",
+    "assertions": [
+      "DD refines an existing SWA and states an interface"
+    ]
+  },
+  "check": {
+    "oracle": "trace_rule",
+    "spec": {
+      "rules": [
+        "R3"
+      ],
+      "expect_rules": []
+    }
+  }
+}

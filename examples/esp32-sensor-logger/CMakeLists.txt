@@ -15,18 +15,29 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 option(HOST_TEST "Build host-testable modules only (no ESP-IDF)" OFF)
 
 if(HOST_TEST)
+  # ── Unity test framework (for integration test executables) ────────────────
+  include(FetchContent)
+  FetchContent_Declare(unity
+    GIT_REPOSITORY https://github.com/ThrowTheSwitch/Unity.git
+    GIT_TAG        v2.6.0
+    GIT_SHALLOW    TRUE
+  )
+  FetchContent_MakeAvailable(unity)
+
   add_subdirectory(src/hal/stub)
   add_subdirectory(src/packet)
   add_subdirectory(src/validation)
   add_subdirectory(src/ringbuf)
 
-  # Aggregate library for test runner linkage
-  add_library(sensor_logger_host STATIC)
+  # Aggregate target for test-runner linkage. This carries no translation unit
+  # of its own, so it must be an INTERFACE library: a STATIC library with no
+  # SOURCES is a hard CMake generate-step error.
+  add_library(sensor_logger_host INTERFACE)
   target_link_libraries(sensor_logger_host
-    PUBLIC hal_stub packet validation ringbuf
+    INTERFACE hal_stub packet validation ringbuf
   )
   target_include_directories(sensor_logger_host
-    PUBLIC src/hal/include src/packet src/validation src/ringbuf
+    INTERFACE src/hal/include src/packet src/validation src/ringbuf
   )
 
   # Integration tests (native host simulation, no ESP-IDF)

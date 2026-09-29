@@ -1,0 +1,23 @@
+{
+  "id": "EVAL-M2-002",
+  "suite": "SWE.1",
+  "prompt": "Detect an ambiguous requirement and rewrite it with a numeric timing bound and verification method",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "R1",
+    "assertions": [
+      "requirement has measurable bound, source, and verification method"
+    ]
+  },
+  "check": {
+    "oracle": "requirement_quality",
+    "spec": {
+      "title": "The system shall respond fast",
+      "body": "Response shall be fast and user-friendly.",
+      "expect_finding": true,
+      "expect_text": "ambiguous"
+    }
+  }
+}

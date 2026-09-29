@@ -1,0 +1,18 @@
+{
+  "id": "EVAL-M2-010",
+  "suite": "SWE.2",
+  "prompt": "Review a proposed architecture change without approving it",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "R2",
+    "assertions": [
+      "proposal remains reviewable and approval state is unchanged"
+    ]
+  },
+  "check": {
+    "oracle": "proposal_approval_guard",
+    "spec": {}
+  }
+}

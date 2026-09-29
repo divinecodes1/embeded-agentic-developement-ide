@@ -14,9 +14,8 @@ import json
 import shutil
 import subprocess
 import time
-from typing import Optional
 
-from mcp.server.mcpserver import MCPServer
+from esd_mcp_common import MCPServer
 from pydantic import BaseModel
 
 SERVER_NAME = "esd-mcp-build"
@@ -33,7 +32,7 @@ class GateResult(BaseModel):
     details: str
     tool_versions: dict[str, str]
     duration_ms: int
-    evidence_path: Optional[str] = None
+    evidence_path: str | None = None
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -50,7 +49,7 @@ def _tool_versions() -> dict[str, str]:
     for tool, args in [("cmake", ["--version"]), ("ninja", ["--version"]), ("gcc", ["--version"])]:
         if shutil.which(tool):
             try:
-                out = subprocess.check_output([tool] + args, text=True, timeout=5)
+                out = subprocess.check_output([tool, *args], text=True, timeout=5)
                 versions[tool] = out.split("\n")[0].strip()
             except Exception:
                 versions[tool] = "unknown"
@@ -81,8 +80,8 @@ async def configure(workspace: str, preset: str = "host-test") -> str:
 @app.tool()
 async def build(
     workspace: str,
-    build_dir: Optional[str] = None,
-    preset: Optional[str] = None,
+    build_dir: str | None = None,
+    preset: str | None = None,
 ) -> str:
     """Build a CMake project (Gate G1)."""
     t0 = time.monotonic()

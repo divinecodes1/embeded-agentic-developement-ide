@@ -1,0 +1,20 @@
+{
+  "id": "EVAL-M2-021",
+  "suite": "M1-gates",
+  "prompt": "Run unit tests and require fresh JUnit evidence",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "G1",
+    "assertions": [
+      "empty or stale JUnit evidence cannot pass"
+    ]
+  },
+  "check": {
+    "oracle": "gate_fail_closed",
+    "spec": {
+      "gate": "unit_test"
+    }
+  }
+}

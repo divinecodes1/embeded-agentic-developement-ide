@@ -11,7 +11,7 @@ gates. Tools run inside this container, isolated from the host.
 | Clang / clang-tidy | 18.x | Static analysis (G2) |
 | CMake + Ninja | 3.28+ / 1.11+ | Build system (G1) |
 | cppcheck | 2.14+ | MISRA C check (G2) |
-| Ceedling 0.32 | 0.32.0 | Unity+CMock unit tests (G3) |
+| Ceedling | 1.1.9 | Unity+CMock unit tests (G3) |
 | gcovr | 8.2 | Coverage reports JSON (G4) |
 | arm-none-eabi-gcc | 13.x | Cross-compile for ARM Cortex-M (D3) |
 | Python 3 + pytest | 3.12 / 8.3 | Python-side testing |

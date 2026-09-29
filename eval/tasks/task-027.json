@@ -1,0 +1,18 @@
+{
+  "id": "EVAL-M2-027",
+  "suite": "M2-web",
+  "prompt": "Check the web service container health endpoint",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "G1",
+    "assertions": [
+      "compose service is non-root and has a health check"
+    ]
+  },
+  "check": {
+    "oracle": "web_configuration",
+    "spec": {}
+  }
+}

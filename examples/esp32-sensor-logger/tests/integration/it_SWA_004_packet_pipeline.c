@@ -146,3 +146,18 @@ void test_crc_error_in_wire_frame_rejected(void) {
     SensorPacket rx;
     TEST_ASSERT_FALSE(packet_deserialise(wire, PACKET_WIRE_SIZE, &rx));
 }
+
+/* ── Test runner ─────────────────────────────────────────────────────────── */
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_nominal_packet_through_ring_buffer);
+    RUN_TEST(test_multiple_packets_maintain_order);
+    RUN_TEST(test_invalid_packet_not_enqueued);
+    RUN_TEST(test_bad_magic_rejected);
+    RUN_TEST(test_overflow_does_not_corrupt_existing_data);
+    RUN_TEST(test_consumer_resume_after_full_buffer);
+    RUN_TEST(test_crc_error_in_wire_frame_rejected);
+    return UNITY_END();
+}

@@ -1,4 +1,4 @@
 """ESD AI Orchestrator — gate pipeline coordination."""
-from .pipeline import run_pipeline, PipelineResult, GATES
+from .pipeline import GATES, PipelineResult, run_pipeline
 
-__all__ = ["run_pipeline", "PipelineResult", "GATES"]
+__all__ = ["GATES", "PipelineResult", "run_pipeline"]

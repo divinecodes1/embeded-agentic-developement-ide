@@ -1,0 +1,13 @@
+.git
+.gitignore
+.dockerignore
+node_modules
+**/node_modules
+**/build
+**/dist
+**/.turbo
+**/.pytest_cache
+**/__pycache__
+evidence
+.venv
+*.log

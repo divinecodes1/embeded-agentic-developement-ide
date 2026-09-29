@@ -1,0 +1,18 @@
+{
+  "id": "EVAL-M2-026",
+  "suite": "M2-web",
+  "prompt": "Stage a web proposal for review without applying it",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "G1",
+    "assertions": [
+      "staged patch has hashes and no workspace files are changed"
+    ]
+  },
+  "check": {
+    "oracle": "proposal_lifecycle",
+    "spec": {}
+  }
+}

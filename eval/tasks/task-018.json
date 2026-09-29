@@ -1,0 +1,22 @@
+{
+  "id": "EVAL-M2-018",
+  "suite": "SWE.3",
+  "prompt": "Reject a detailed design link that points to a nonexistent SWA",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "R3",
+    "assertions": [
+      "dangling refines link is rejected"
+    ]
+  },
+  "check": {
+    "oracle": "link_typing",
+    "spec": {
+      "from_id": "DD_001",
+      "to_id": "SWA_404",
+      "link_type": "refines"
+    }
+  }
+}

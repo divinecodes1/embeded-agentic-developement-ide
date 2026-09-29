@@ -10,11 +10,11 @@ from esd_mcp_build.server import configure, build, clean
 
 
 @pytest.mark.asyncio
-async def test_configure_returns_gate_result_schema():
+async def test_configure_returns_gate_result_schema(tmp_path):
     """configure() must return a GateResult-shaped JSON object."""
     with patch("subprocess.run") as mock_run:
         mock_run.return_value = MagicMock(returncode=0, stdout="-- Configuring done\n", stderr="")
-        result = await configure(workspace="/tmp", preset="host-test")
+        result = await configure(workspace=str(tmp_path), preset="host-test")
     data = json.loads(result)
     assert "status" in data
     assert "summary" in data
@@ -23,27 +23,27 @@ async def test_configure_returns_gate_result_schema():
 
 
 @pytest.mark.asyncio
-async def test_configure_fail_on_nonzero_returncode():
+async def test_configure_fail_on_nonzero_returncode(tmp_path):
     with patch("subprocess.run") as mock_run:
         mock_run.return_value = MagicMock(returncode=1, stdout="", stderr="CMake Error")
-        result = await configure(workspace="/tmp", preset="host-test")
+        result = await configure(workspace=str(tmp_path), preset="host-test")
     data = json.loads(result)
     assert data["status"] == "fail"
 
 
 @pytest.mark.asyncio
-async def test_build_pass_on_zero_returncode():
+async def test_build_pass_on_zero_returncode(tmp_path):
     with patch("subprocess.run") as mock_run:
         mock_run.return_value = MagicMock(returncode=0, stdout="Build complete", stderr="")
-        result = await build(workspace="/tmp", build_dir="build/host")
+        result = await build(workspace=str(tmp_path), build_dir="build/host")
     data = json.loads(result)
     assert data["status"] == "pass"
 
 
 @pytest.mark.asyncio
-async def test_clean_returns_valid_schema():
+async def test_clean_returns_valid_schema(tmp_path):
     with patch("subprocess.run") as mock_run:
         mock_run.return_value = MagicMock(returncode=0, stdout="", stderr="")
-        result = await clean(workspace="/tmp")
+        result = await clean(workspace=str(tmp_path))
     data = json.loads(result)
     assert data["status"] in ("pass", "fail", "error")

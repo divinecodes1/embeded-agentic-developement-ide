@@ -1,0 +1,9 @@
+# Source and build inputs — the shipped bundle is dist/extension.js
+src/**
+tsconfig.json
+.vscodeignore
+**/*.map
+**/*.ts
+!dist/**/*.js
+node_modules/**
+**/.turbo/**

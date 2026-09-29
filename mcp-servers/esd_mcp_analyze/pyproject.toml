@@ -8,7 +8,8 @@ version = "0.1.0"
 description = "ESD AI MCP server — static analysis (clang-tidy, cppcheck + MISRA -> SARIF)"
 requires-python = ">=3.12"
 dependencies = [
-    "mcp>=1.0.0",
+    "esd-mcp-common==0.1.0",
+    "mcp>=2.2,<3",
     "pydantic>=2.0.0",
 ]
 

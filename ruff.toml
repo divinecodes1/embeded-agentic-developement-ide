@@ -1,0 +1,26 @@
+# Single lint configuration for every Python component.
+#
+# The rule set is explicit and the version is pinned in requirements-dev.txt:
+# an unpinned linter is not a deterministic gate, because a new release can turn
+# a green build red without any change to the code.
+#
+# CI passes --config ruff.toml so this file governs all packages uniformly,
+# rather than each package's own [tool.ruff] table.
+
+line-length = 100
+target-version = "py312"
+
+[lint]
+select = [
+  "E4", "E7", "E9",  # pycodestyle errors that matter
+  "F",               # pyflakes
+  "I",               # import sorting
+  "UP",              # pyupgrade — keep to modern 3.12 syntax
+  "RUF",             # ruff-specific correctness lints
+]
+
+[lint.per-file-ignores]
+# Deliberate re-export shims for backwards-compatible entry points.
+"orchestrator/__init__.py" = ["F401"]
+"orchestrator/pipeline.py" = ["F401"]
+"eval/__init__.py" = ["F401"]

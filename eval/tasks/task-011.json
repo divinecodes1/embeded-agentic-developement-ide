@@ -1,0 +1,18 @@
+{
+  "id": "EVAL-M2-011",
+  "suite": "SWE.2",
+  "prompt": "Trace a sensor acquisition component through its requirement allocation",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "R2",
+    "assertions": [
+      "complete SHUC to SWRQ to SWA path is emitted"
+    ]
+  },
+  "check": {
+    "oracle": "matrix_export",
+    "spec": {}
+  }
+}

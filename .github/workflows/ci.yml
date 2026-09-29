@@ -38,6 +38,25 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Platform tests (core gate integrity, MCP transport, web config)
+        run: |
+          node --test tests/test_core_gate_integrity.mjs
+          node --test tests/test_mcp_transport.mjs
+          node --test tests/test_web_configuration.mjs
+
+      - name: Package the VS Code extension
+        working-directory: packages/vscode-ext
+        run: pnpm run package
+
+      - name: Smoke-test the packaged extension
+        run: node --test tests/test_vsix_smoke.mjs
+
+      - name: Upload VSIX
+        uses: actions/upload-artifact@v4
+        with:
+          name: esd-ai-vsix
+          path: packages/vscode-ext/*.vsix
+
   # ──────────────────────────────────────────────────────────────────────────
   # Python — ruff + mypy + pytest (all 9 MCP server contract tests)
   # ──────────────────────────────────────────────────────────────────────────
@@ -55,7 +74,10 @@ jobs:
       - name: Install Python dev tools and all MCP server packages
         run: |
           pip install -r requirements-dev.txt
-          # Install all 9 MCP servers in editable mode
+          # esd_mcp_common must be installed first: every other server imports
+          # its MCPServer wrapper, path jail and provenance helpers.
+          pip install -e mcp-servers/esd_mcp_common
+          # Install the 9 domain servers + the pipeline server in editable mode
           for srv in \
             mcp-servers/esd_mcp_build   \
             mcp-servers/esd_mcp_analyze \
@@ -65,7 +87,8 @@ jobs:
             mcp-servers/esd_mcp_reqs    \
             mcp-servers/esd_mcp_docs    \
             mcp-servers/esd_mcp_sim     \
-            mcp-servers/esd_mcp_hil; do
+            mcp-servers/esd_mcp_hil     \
+            mcp-servers/esd_mcp_pipeline; do
             pip install -e "$srv"
           done
           # Install orchestrator and eval
@@ -73,8 +96,10 @@ jobs:
           pip install -e eval
 
       - name: Ruff lint (all servers)
+        # --config pins one explicit rule set for every package, so the gate
+        # does not depend on which package directory a file happens to sit in.
         run: |
-          ruff check \
+          ruff check --config ruff.toml \
             mcp-servers/esd_mcp_build/esd_mcp_build \
             mcp-servers/esd_mcp_analyze/esd_mcp_analyze \
             mcp-servers/esd_mcp_test/esd_mcp_test \
@@ -84,6 +109,8 @@ jobs:
             mcp-servers/esd_mcp_docs/esd_mcp_docs \
             mcp-servers/esd_mcp_sim/esd_mcp_sim \
             mcp-servers/esd_mcp_hil/esd_mcp_hil \
+            mcp-servers/esd_mcp_common/esd_mcp_common \
+            mcp-servers/esd_mcp_pipeline/esd_mcp_pipeline \
             orchestrator \
             eval
 
@@ -99,77 +126,132 @@ jobs:
             mcp-servers/esd_mcp_docs/esd_mcp_docs/server.py \
             mcp-servers/esd_mcp_sim/esd_mcp_sim/server.py \
             mcp-servers/esd_mcp_hil/esd_mcp_hil/server.py \
+            mcp-servers/esd_mcp_common/esd_mcp_common/runtime.py \
+            mcp-servers/esd_mcp_pipeline/esd_mcp_pipeline/pipeline.py \
             --ignore-missing-imports || true
 
-      - name: Pytest — MCP contract tests (30 tests)
+      - name: Pytest — MCP tool contract tests
         run: pytest mcp-servers/ -v --tb=short
 
-      - name: Eval — agent quality baseline (5 cases)
-        run: python -m eval.runner run --suite all --save
-        continue-on-error: true   # eval failures are advisory, not blocking
+      - name: Pytest — platform gate-integrity, pipeline and HTTP boundary tests
+        run: pytest tests/ -v --tb=short
+
+      - name: Eval — EmbedBench-lite regression gate
+        run: python -m eval.runner run --suite all --save --check-baseline
 
       - name: Upload eval report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: eval-report
-          path: evidence/eval-*.json
+          path: |
+            evidence/eval-*.json
+            docs/eval/
 
   # ──────────────────────────────────────────────────────────────────────────
-  # C — host-side Ceedling unit tests (Gate G3 dry-run)
+  # C verification gates on the reference project — G1, G3, G4, G5 ENFORCED
+  #
+  # Every step here is blocking. Gate verdicts are produced by the same MCP
+  # tools the IDE calls, so a gate cannot pass in CI and fail in the editor.
+  # Gate G2 is a separate job because it needs a human-approved baseline.
   # ──────────────────────────────────────────────────────────────────────────
-  c-unit-tests:
-    name: C unit tests (Ceedling host)
+  c-gates:
+    name: C gates — build, unit test, coverage, contracts
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: examples/esp32-sensor-logger
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Install host toolchain
+        working-directory: .
         run: |
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential gcc-14 ruby ruby-dev python3-pip git cmake ninja-build
+            build-essential gcc-14 ruby ruby-dev python3-pip git cmake ninja-build cbmc
           sudo update-alternatives --install /usr/bin/gcc  gcc  /usr/bin/gcc-14  100
           sudo update-alternatives --install /usr/bin/gcov gcov /usr/bin/gcov-14 100
-          sudo gem install ceedling -v 0.32.0 --no-document
+          # Must match :ceedling_version: in examples/esp32-sensor-logger/project.yml.
+          # Ceedling 0.x cannot read that project file: 1.x renamed the pretty
+          # stdout reporter and dropped the COLLECTION_PATHS_* substitutions.
+          sudo gem install ceedling -v 1.1.9 --no-document
           pip3 install gcovr==8.2 --break-system-packages
+          pip install -e mcp-servers/esd_mcp_common
+          pip install -e mcp-servers/esd_mcp_coverage
+          pip install -e mcp-servers/esd_mcp_analyze
 
-      - name: Run Ceedling unit tests
-        working-directory: examples/esp32-sensor-logger
-        run: ceedling test:all
-
-      - name: Generate gcovr coverage report (JSON + text)
-        working-directory: examples/esp32-sensor-logger
-        run: |
-          gcovr \
-            --root . \
-            --filter src/ \
-            --json  build/ceedling/gcov/coverage.json \
-            --json-pretty \
-            --txt \
-            build/ceedling/gcov/ 2>/dev/null || \
-          gcovr --root . --filter src/ --txt || true
-
-      - name: CMake host-test build (integration tests)
-        working-directory: examples/esp32-sensor-logger
+      - name: Gate G1 — configure and build for the host
         run: |
           cmake --preset host-test
-          cmake --build build/host -- -j4 || true
+          cmake --build build/host -- -j4
 
-      - name: Upload test + coverage artifacts
+      - name: Integration tests (ctest, SWE.5 host scenario)
+        run: ctest --test-dir build/host --label-regex integration --output-on-failure --no-tests=error
+
+      - name: Gate G3 — unit tests
+        run: ceedling test:all
+
+      - name: Gate G4 — coverage against production thresholds
+        run: |
+          ceedling gcov:all
+          python - <<'EOF'
+          import asyncio, json, sys
+          from esd_mcp_coverage.server import report
+
+          data = json.loads(asyncio.run(report(workspace=".", build_dir="build/ceedling")))
+          print(f"Gate G4: {data['summary']}")
+          print(f"  line   {data['line_pct']:.2f}% (min {data['line_threshold']}%)")
+          print(f"  branch {data['branch_pct']:.2f}% (min {data['branch_threshold']}%)")
+          print(f"  MC/DC  {data['mcdc_pct']}")
+          for u in data.get("uncovered", []):
+              print(f"  uncovered {u['file']}: {u['lines'][:20]}")
+          sys.exit(0 if data["status"] == "pass" else 1)
+          EOF
+
+      - name: Gate G5 — CBMC contract proofs
+        run: |
+          python - <<'EOF'
+          import asyncio, json, sys
+          from esd_mcp_analyze.server import check_contracts
+
+          config = json.load(open(".esd-ai.json"))["gates"]["G5"]
+          data = json.loads(asyncio.run(check_contracts(
+              workspace=".", harnesses=config["harnesses"], includes=config["includes"])))
+          print(f"Gate G5: {data['summary']}")
+          for proof in data.get("proofs", []):
+              print(f"  {proof['status']:4} {proof['harness']} ({len(proof['checks'])} checks)")
+              if proof["status"] != "pass":
+                  print(proof["stderr"][-2000:])
+          sys.exit(0 if data["status"] == "pass" else 1)
+          EOF
+
+      - name: Upload gate evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ceedling-results
+          name: c-gate-evidence
           path: |
             examples/esp32-sensor-logger/build/ceedling/artifacts/
             examples/esp32-sensor-logger/build/ceedling/gcov/
+            examples/esp32-sensor-logger/evidence/
 
   # ──────────────────────────────────────────────────────────────────────────
-  # Traceability — validate needs.json links (Gate G7 dry-run)
+  # Gate G2 — MISRA / clang-tidy static analysis
+  #
+  # "No NEW findings versus an approved baseline" is only a meaningful gate
+  # once a human has reviewed and signed a baseline. Until
+  # evidence/misra-baseline.json carries a reviewer, an approval decision and
+  # a commit SHA, this job reports findings and uploads SARIF without failing
+  # the build. Once that file exists the job enforces zero new findings.
+  # See docs/eval/gate-status-M1-M3.md.
   # ──────────────────────────────────────────────────────────────────────────
-  trace-check:
-    name: Traceability check (Gate G7)
+  misra-check:
+    name: Gate G2 — MISRA static analysis
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -178,34 +260,121 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install trace server
+      - name: Install cppcheck and the analyze server
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cppcheck
+          pip install -r requirements-dev.txt
+          pip install -e mcp-servers/esd_mcp_common
+          pip install -e mcp-servers/esd_mcp_analyze
+
+      - name: Run MISRA analysis
+        run: |
+          python - <<'EOF'
+          import asyncio, json, pathlib, sys
+          from esd_mcp_analyze.server import misra_check
+
+          workspace = "examples/esp32-sensor-logger"
+          config = json.load(open(f"{workspace}/.esd-ai.json"))["gates"]["G2"]
+          sources = sorted(str(p.relative_to(workspace))
+                           for p in pathlib.Path(workspace, "src").rglob("*.c"))
+          baseline = pathlib.Path(workspace, "evidence/misra-baseline.json")
+
+          data = json.loads(asyncio.run(misra_check(
+              files=sources, workspace=workspace, includes=config["includes"],
+              baseline_path="evidence/misra-baseline.json" if baseline.exists() else None)))
+
+          print(f"Gate G2: {data['summary']}")
+          print(f"  SARIF: {data['sarif_path']}")
+          for f in data["findings"][:60]:
+              print(f"  {f['severity']:11} {f['rule']:22} {f['file']}:{f['line']}")
+
+          if not baseline.exists():
+              print("\nNo approved MISRA baseline yet, so every finding counts as new.")
+              print("A human reviewer must approve evidence/misra-baseline.json to")
+              print("make this gate blocking. Reporting only.")
+              sys.exit(0)
+          sys.exit(0 if data["status"] == "pass" else 1)
+          EOF
+
+      - name: Upload SARIF
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: misra-sarif
+          path: examples/esp32-sensor-logger/evidence/sarif-*.json
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Traceability — Gate G7, trace rules R1–R4 ENFORCED (M3 exit criterion)
+  #
+  # This job is blocking. A violation of R1 (SWRQ→SHUC), R2 (SWRQ allocated to
+  # SWA), R3 (SWA refined by DD) or R4 (DD implemented in tagged code AND
+  # verified by a tagged unit test) fails the build. Rules R5–R7 are reported
+  # for visibility but are not yet enforced — they are M4 scope, and the trace
+  # server states explicitly which rules it did and did not evaluate.
+  # ──────────────────────────────────────────────────────────────────────────
+  trace-check:
+    name: Traceability — Gate G7 (R1–R4 enforced)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install trace and requirements servers
         run: |
           pip install -r requirements-dev.txt
+          pip install -e mcp-servers/esd_mcp_common
           pip install -e mcp-servers/esd_mcp_trace
           pip install -e mcp-servers/esd_mcp_reqs
 
-      - name: Run validate_needs on ESP32 example
+      - name: Validate need syntax and link types
         run: |
           python - <<'EOF'
           import asyncio, json, sys
-          sys.path.insert(0, "mcp-servers/esd_mcp_reqs")
           from esd_mcp_reqs.server import validate_needs
 
-          async def main():
-              result = await validate_needs(workspace="examples/esp32-sensor-logger")
-              data = json.loads(result)
-              print(f"Needs validated: {data['need_count']} items")
-              if data.get('errors'):
-                  print("ERRORS:")
-                  for e in data['errors']: print(f"  {e}")
-              if data.get('warnings'):
-                  print("WARNINGS:")
-                  for w in data['warnings'][:10]: print(f"  {w}")
-              return data['status'] != 'fail'
-
-          ok = asyncio.run(main())
-          sys.exit(0 if ok else 1)
+          data = json.loads(asyncio.run(validate_needs(workspace="examples/esp32-sensor-logger")))
+          print(f"Needs validated: {data['need_count']} items")
+          for e in data.get('errors', []):
+              print(f"  ERROR:   {e}")
+          for w in data.get('warnings', [])[:20]:
+              print(f"  WARNING: {w}")
+          sys.exit(1 if data['status'] == 'fail' else 0)
           EOF
+
+      - name: Enforce trace rules R1–R4 (Gate G7)
+        run: |
+          python - <<'EOF'
+          import asyncio, json, sys
+          from esd_mcp_trace.server import gap_report
+
+          RULES = ["R1", "R2", "R3", "R4"]
+          data = json.loads(asyncio.run(
+              gap_report(workspace="examples/esp32-sensor-logger", rules=RULES)))
+
+          print(f"Gate G7: {data['summary']}")
+          print(f"  rules enforced:     {', '.join(data['rules_checked'])}")
+          print(f"  rules NOT enforced: {', '.join(data['rules_not_checked']) or 'none'}")
+          print(f"  evidence:           {data['matrix_path']}")
+
+          violations = data.get('violations', [])
+          if violations:
+              print(f"\n{len(violations)} trace violation(s):")
+              for v in violations:
+                  print(f"  [{v['rule']}] {v['item_id']}: {v['message']}")
+              sys.exit(1)
+          print("\nAll enforced trace rules satisfied.")
+          EOF
+
+      - name: Upload trace evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trace-evidence
+          path: examples/esp32-sensor-logger/evidence/trace-*.json
 
   # ──────────────────────────────────────────────────────────────────────────
   # Docker — smoke-build toolchain image (base + ceedling stages only)
@@ -222,7 +391,10 @@ jobs:
       - name: Build toolchain image (skip ESP-IDF for CI speed)
         uses: docker/build-push-action@v6
         with:
-          context: toolchain/
+          # Repository root: the image installs mcp-servers/ so that
+          # esd-mcp-pipeline:verify_changes can run `esd-pipeline` inside it.
+          context: .
+          file: toolchain/Dockerfile
           push: false
           target: ceedling
           tags: esd-ai-toolchain:ci

@@ -7,7 +7,8 @@ name = "esd-mcp-hil"
 version = "0.1.0"
 description = "ESD AI MCP server — hardware-in-the-loop (labgrid, serial, CAN) — active from M4"
 requires-python = ">=3.12"
-dependencies = ["mcp>=1.0.0", "pydantic>=2.0.0"]
+dependencies = [
+    "esd-mcp-common==0.1.0","mcp>=2.2,<3", "pydantic>=2.0.0"]
 
 [project.scripts]
 esd-mcp-hil = "esd_mcp_hil.server:main"

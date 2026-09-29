@@ -1,0 +1,41 @@
+{
+  "profile": "M3",
+  "maxRetries": 5,
+  "gates": {
+    "G1": {
+      "preset": "host-test"
+    },
+    "G2": {
+      "compile_commands": "build/host",
+      "includes": [
+        "src/packet",
+        "src/ringbuf",
+        "src/validation",
+        "src/hal/include"
+      ],
+      "suppress": [
+        "missingIncludeSystem",
+        "missingInclude",
+        "unusedFunction",
+        "checkersReport"
+      ]
+    },
+    "G4": {
+      "build_dir": "build/ceedling",
+      "line_threshold": 90.0,
+      "branch_threshold": 80.0
+    },
+    "G5": {
+      "harnesses": [
+        "tests/contracts/contract_packet.c",
+        "tests/contracts/contract_ringbuf.c",
+        "tests/contracts/contract_validation.c"
+      ],
+      "includes": [
+        "src/packet",
+        "src/ringbuf",
+        "src/validation"
+      ]
+    }
+  }
+}

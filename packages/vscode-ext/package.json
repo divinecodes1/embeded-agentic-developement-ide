@@ -1,18 +1,32 @@
 {
   "name": "esd-ai-vscode",
   "displayName": "ESD AI",
-  "description": "AI agents for embedded software development — ASPICE V-model SWE.1–SWE.6",
+  "description": "AI agents for embedded software development \u2014 ASPICE V-model SWE.1\u2013SWE.6",
   "version": "0.1.0",
   "publisher": "esd-ai",
   "engines": {
     "vscode": "^1.95.0"
   },
-  "categories": ["AI", "Programming Languages", "Testing", "Other"],
-  "keywords": [
-    "embedded", "ASPICE", "MISRA", "requirements", "traceability",
-    "ESP32", "ARM", "AI agent", "MCP"
+  "categories": [
+    "AI",
+    "Programming Languages",
+    "Testing",
+    "Other"
   ],
-  "activationEvents": ["onStartupFinished"],
+  "keywords": [
+    "embedded",
+    "ASPICE",
+    "MISRA",
+    "requirements",
+    "traceability",
+    "ESP32",
+    "ARM",
+    "AI agent",
+    "MCP"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "main": "./dist/extension.js",
   "contributes": {
     "chatParticipants": [
@@ -20,19 +34,49 @@
         "id": "esd-ai.esd",
         "name": "esd",
         "fullName": "ESD AI",
-        "description": "AI agents for embedded software development (ASPICE SWE.1–SWE.6)",
+        "description": "AI agents for embedded software development (ASPICE SWE.1\u2013SWE.6)",
         "isSticky": true,
         "commands": [
-          { "name": "swrq",     "description": "Extract or refine software requirements (SWE.1)" },
-          { "name": "swa",      "description": "Propose or review software architecture (SWE.2)" },
-          { "name": "design",   "description": "Generate or refine detailed design (SWE.3)" },
-          { "name": "code",     "description": "Generate or fix C code against design (SWE.4)" },
-          { "name": "review",   "description": "Review code against guidelines and gates (SWE.4)" },
-          { "name": "unittest", "description": "Generate or fix unit tests with coverage (SWE.4)" },
-          { "name": "itest",    "description": "Generate integration test scenarios (SWE.5)" },
-          { "name": "qtest",    "description": "Generate qualification tests (SWE.6)" },
-          { "name": "trace",    "description": "Run trace audit and show gap report (cross)" },
-          { "name": "gates",    "description": "Show current gate status for this workspace" }
+          {
+            "name": "swrq",
+            "description": "Extract or refine software requirements (SWE.1)"
+          },
+          {
+            "name": "swa",
+            "description": "Propose or review software architecture (SWE.2)"
+          },
+          {
+            "name": "design",
+            "description": "Generate or refine detailed design (SWE.3)"
+          },
+          {
+            "name": "code",
+            "description": "Generate or fix C code against design (SWE.4)"
+          },
+          {
+            "name": "review",
+            "description": "Review code against guidelines and gates (SWE.4)"
+          },
+          {
+            "name": "unittest",
+            "description": "Generate or fix unit tests with coverage (SWE.4)"
+          },
+          {
+            "name": "itest",
+            "description": "Generate integration test scenarios (SWE.5)"
+          },
+          {
+            "name": "qtest",
+            "description": "Generate qualification tests (SWE.6)"
+          },
+          {
+            "name": "trace",
+            "description": "Run trace audit and show gap report (cross)"
+          },
+          {
+            "name": "gates",
+            "description": "Show current gate status for this workspace"
+          }
         ]
       }
     ],
@@ -91,7 +135,9 @@
     "clean": "rimraf dist",
     "lint": "eslint src --ext .ts",
     "typecheck": "tsc --noEmit",
-    "test": "echo \"No unit tests yet — integration tests use @vscode/test-electron\""
+    "test": "echo \"No unit tests yet \u2014 integration tests use @vscode/test-electron\"",
+    "bundle": "esbuild src/extension.ts --bundle --platform=node --target=node20 --format=cjs --external:vscode --outfile=dist/extension.js --sourcemap",
+    "package": "pnpm run build && pnpm run bundle && vsce package --no-dependencies"
   },
   "dependencies": {
     "@esd-ai/core": "workspace:*"
@@ -100,7 +146,17 @@
     "@types/node": "^22.0.0",
     "@types/vscode": "^1.95.0",
     "rimraf": "^6.0.0",
-    "typescript": "^5.8.0"
+    "typescript": "^5.8.0",
+    "esbuild": "0.28.2",
+    "@vscode/vsce": "^3.2.0"
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/your-org/esd-ai.git"
+  },
+  "bugs": {
+    "url": "https://github.com/your-org/esd-ai/issues"
+  },
+  "homepage": "https://github.com/your-org/esd-ai#readme"
 }

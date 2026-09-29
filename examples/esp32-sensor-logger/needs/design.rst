@@ -169,3 +169,24 @@ IMU Acquisition Module
       f. If ring buffer full: increment overflow counter, discard frame.
 
    **@implements DD_009**
+
+UART Transport Module
+---------------------
+
+.. sw_design:: DD_010 uart_transport_task
+   :status: proposed
+   :refines: SWA_007
+
+   **Function:** ``void uart_transport_task(void *pvParams)``
+
+   **Algorithm:**
+   1. Configure ESP-IDF UART0 driver (921600 baud, 8N1, no flow-control).
+   2. Loop forever:
+      a. Call ``ringbuf_read(&g_ring, &pkt)``; if empty, block for 1 ms and retry.
+      b. Call ``packet_serialise(&pkt, wire, PACKET_WIRE_SIZE)``.
+      c. Call ``uart_write_bytes(UART_PORT, wire, PACKET_WIRE_SIZE)``.
+
+   **Postconditions:** Each wire frame is exactly ``PACKET_WIRE_SIZE`` bytes.
+   The host framer can resynchronise on ``PACKET_MAGIC`` (0xA5) after a loss.
+
+   **@implements DD_010**

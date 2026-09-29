@@ -17,9 +17,8 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
-from typing import Optional
 
-from mcp.server.mcpserver import MCPServer
+from esd_mcp_common import MCPServer
 from pydantic import BaseModel
 
 SERVER_NAME = "esd-mcp-hil"
@@ -48,7 +47,7 @@ class HilResult(BaseModel):
     failed: int
     skipped: int
     test_cases: list[HilTestCase]
-    report_path: Optional[str]
+    report_path: str | None
     tool_versions: dict[str, str]
 
 
@@ -135,7 +134,7 @@ async def flash_and_test(
     firmware_path: str,
     test_suite: str = "all",
     target: str = "esp32s3",
-    port: Optional[str] = None,
+    port: str | None = None,
     flash_timeout_s: int = 60,
     test_timeout_s: int = 120,
 ) -> str:

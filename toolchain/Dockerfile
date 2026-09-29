@@ -1,7 +1,7 @@
 # esd-ai-toolchain — deterministic toolchain image for ESD AI verification gates
 #
 # Stage 1: base    — Ubuntu 24.04 + core build tools + Python tools
-# Stage 2: ceedling — adds Ruby + Ceedling 0.32 + gcovr
+# Stage 2: ceedling — adds Ruby + Ceedling 1.1.9 + gcovr
 # Stage 3: esp-idf — adds ESP-IDF v5.3 (minimal install, idf.py only)
 # Stage 4: final   — combined; ARM cross-compiler
 #
@@ -37,6 +37,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     cppcheck \
     lcov \
     valgrind \
+    cbmc \
     && rm -rf /var/lib/apt/lists/*
 
 # GCC-14 as default (supports -fcondition-coverage for MC/DC)
@@ -60,7 +61,28 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ruby-dev \
     && rm -rf /var/lib/apt/lists/*
 
-RUN gem install ceedling -v 0.32.0 --no-document
+RUN gem install ceedling -v 1.1.9 --no-document
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ESD gate pipeline
+#
+# esd-mcp-pipeline:verify_changes runs `esd-pipeline` INSIDE this image to
+# verify a staged proposal in a network-less container, so the CLI and the MCP
+# servers it drives must be present here. The build context is the repository
+# root (see .github/workflows/ci.yml), not toolchain/.
+# ─────────────────────────────────────────────────────────────────────────────
+COPY mcp-servers /opt/esd/mcp-servers
+COPY requirements-dev.txt /opt/esd/requirements-dev.txt
+
+RUN python3 -m pip install --no-cache-dir --break-system-packages \
+      -r /opt/esd/requirements-dev.txt \
+ && python3 -m pip install --no-cache-dir --break-system-packages \
+      /opt/esd/mcp-servers/esd_mcp_common \
+ && for srv in build analyze test coverage trace reqs docs sim hil pipeline; do \
+      python3 -m pip install --no-cache-dir --break-system-packages \
+        "/opt/esd/mcp-servers/esd_mcp_$srv" || exit 1; \
+    done \
+ && esd-pipeline --help > /dev/null
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stage 3: ESP-IDF v5.3 (minimal install — no examples, no docs)

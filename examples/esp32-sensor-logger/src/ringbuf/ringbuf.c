@@ -1,28 +1,33 @@
 /**
  * @file ringbuf.c
- * @brief Lock-free SPSC ring buffer implementation.
+ * @brief Lock-free SPSC ring buffer for SensorPackets.
  *
- * @implements DD_RINGBUF
+ * @implements DD_006, DD_007, DD_008
  */
 #include "ringbuf.h"
-#include <stddef.h>
+#include <stdatomic.h>
+#include <string.h>
 
 static bool is_power_of_two(size_t n)
 {
     return (n > 0U) && ((n & (n - 1U)) == 0U);
 }
 
-int ringbuf_init(RingBuf *rb, uint8_t *storage, size_t capacity)
+bool ringbuf_init(RingBuf *rb, SensorPacket *storage, size_t capacity)
 {
+    /* DD_006: reject a NULL handle or backing store before any write. */
+    if ((rb == NULL) || (storage == NULL)) {
+        return false;
+    }
     if (!is_power_of_two(capacity)) {
-        return -1;
+        return false;
     }
     rb->storage  = storage;
     rb->capacity = capacity;
     rb->mask     = capacity - 1U;
     rb->head     = 0U;
     rb->tail     = 0U;
-    return 0;
+    return true;
 }
 
 size_t ringbuf_available(const RingBuf *rb)
@@ -35,31 +40,37 @@ bool ringbuf_empty(const RingBuf *rb)
     return rb->head == rb->tail;
 }
 
+/*
+ * DD_007: the buffer is full when advancing the write index by one would
+ * collide with the read index, so at most (capacity - 1) items are held.
+ * This keeps the empty and full states distinguishable without a separate
+ * count, as documented in ringbuf.h.
+ */
 bool ringbuf_full(const RingBuf *rb)
 {
-    return (rb->head - rb->tail) >= rb->capacity;
+    return (rb->head - rb->tail) >= (rb->capacity - 1U);
 }
 
-size_t ringbuf_write(RingBuf *rb, const uint8_t *data, size_t len)
+bool ringbuf_write(RingBuf *rb, const SensorPacket *pkt)
 {
-    size_t free_space = rb->capacity - (rb->head - rb->tail);
-    size_t to_write   = (len < free_space) ? len : free_space;
-
-    for (size_t i = 0U; i < to_write; i++) {
-        rb->storage[rb->head & rb->mask] = data[i];
-        rb->head++;
+    if (ringbuf_full(rb)) {
+        return false;
     }
-    return to_write;
+    rb->storage[rb->head & rb->mask] = *pkt;
+    /* DD_007 step 5: publish the payload before the index that exposes it. */
+    atomic_thread_fence(memory_order_release);
+    rb->head++;
+    return true;
 }
 
-size_t ringbuf_read(RingBuf *rb, uint8_t *buf, size_t len)
+bool ringbuf_read(RingBuf *rb, SensorPacket *pkt)
 {
-    size_t available = rb->head - rb->tail;
-    size_t to_read   = (len < available) ? len : available;
-
-    for (size_t i = 0U; i < to_read; i++) {
-        buf[i] = rb->storage[rb->tail & rb->mask];
-        rb->tail++;
+    if (ringbuf_empty(rb)) {
+        return false;
     }
-    return to_read;
+    /* DD_008 step 4: observe the producer's payload before consuming it. */
+    atomic_thread_fence(memory_order_acquire);
+    *pkt = rb->storage[rb->tail & rb->mask];
+    rb->tail++;
+    return true;
 }

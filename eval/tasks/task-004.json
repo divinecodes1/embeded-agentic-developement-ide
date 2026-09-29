@@ -1,0 +1,23 @@
+{
+  "id": "EVAL-M2-004",
+  "suite": "SWE.1",
+  "prompt": "Reject a requirement whose verification method is missing",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "R1",
+    "assertions": [
+      "missing verification metadata is reported as a validation finding"
+    ]
+  },
+  "check": {
+    "oracle": "requirement_quality",
+    "spec": {
+      "title": "Battery monitoring",
+      "body": "The firmware monitors the battery.",
+      "expect_finding": true,
+      "expect_text": "SHALL"
+    }
+  }
+}

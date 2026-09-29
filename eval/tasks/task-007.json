@@ -1,0 +1,22 @@
+{
+  "id": "EVAL-M2-007",
+  "suite": "SWE.2",
+  "prompt": "Identify a dangling architecture link in an allocation matrix",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "R2",
+    "assertions": [
+      "invalid link target is rejected"
+    ]
+  },
+  "check": {
+    "oracle": "link_typing",
+    "spec": {
+      "from_id": "SWA_001",
+      "to_id": "SWRQ_404",
+      "link_type": "satisfies"
+    }
+  }
+}

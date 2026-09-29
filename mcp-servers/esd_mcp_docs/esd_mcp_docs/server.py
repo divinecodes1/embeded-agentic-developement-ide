@@ -16,9 +16,8 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
-from typing import Optional
 
-from mcp.server.mcpserver import MCPServer
+from esd_mcp_common import MCPServer
 from pydantic import BaseModel
 
 SERVER_NAME = "esd-mcp-docs"
@@ -33,9 +32,9 @@ class BuildResult(BaseModel):
     status: str
     warnings: list[str]
     errors: list[str]
-    output_dir: Optional[str]
+    output_dir: str | None
     duration_ms: int
-    needs_json_path: Optional[str]
+    needs_json_path: str | None
 
 
 class DesignDocResult(BaseModel):
@@ -55,14 +54,14 @@ class MatrixRow(BaseModel):
 class MatrixResult(BaseModel):
     status: str
     rows: list[MatrixRow]
-    csv_path: Optional[str]
-    rst_path: Optional[str]
+    csv_path: str | None
+    rst_path: str | None
     total: int
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
-def _find_sphinx_conf(workspace: str) -> Optional[Path]:
+def _find_sphinx_conf(workspace: str) -> Path | None:
     for candidate in ["docs/conf.py", "doc/conf.py", "conf.py"]:
         p = Path(workspace) / candidate
         if p.exists():
@@ -159,7 +158,7 @@ async def build_docs(workspace: str, builder: str = "html") -> str:
 async def generate_design_doc(
     workspace: str,
     component: str,
-    swa_ids: Optional[list[str]] = None,
+    swa_ids: list[str] | None = None,
 ) -> str:
     """Scaffold a component design RST from DD_ needs for a given component."""
     needs_dir = Path(workspace) / "needs"

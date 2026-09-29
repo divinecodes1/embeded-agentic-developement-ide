@@ -1,0 +1,29 @@
+{
+  "id": "EVAL-M2-017",
+  "suite": "SWE.3",
+  "prompt": "Review a detailed design proposal with upward links and constraints",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "R3",
+    "assertions": [
+      "proposal contains typed links and remains unapproved"
+    ]
+  },
+  "check": {
+    "oracle": "trace_rule",
+    "spec": {
+      "rules": [
+        "R3"
+      ],
+      "omit": [
+        "DD_001"
+      ],
+      "expect_rules": [
+        "R3"
+      ],
+      "expect_item": "SWA_001"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "EVAL-M2-009",
+  "suite": "SWE.2",
+  "prompt": "Check that every software requirement has an architecture allocation",
+  "version": "1.0.0",
+  "oracle": "deterministic-execution-v2",
+  "expected": {
+    "status": "pass",
+    "rule": "R2",
+    "assertions": [
+      "unallocated SWRQ is reported by R2"
+    ]
+  },
+  "check": {
+    "oracle": "trace_rule",
+    "spec": {
+      "rules": [
+        "R2"
+      ],
+      "omit": [
+        "SWA_001"
+      ],
+      "expect_rules": [
+        "R2"
+      ],
+      "expect_item": "SWRQ_001"
+    }
+  }
+}

@@ -4,4 +4,12 @@ packages:
   - "orchestrator"
   - "eval"
 allowBuilds:
+  '@parcel/watcher': true
+  '@theia/ffmpeg': true
+  '@vscode/windows-ca-certs': true
+  drivelist: true
   esbuild: true
+  keytar: true
+  msgpackr-extract: true
+  node-pty: true
+  puppeteer: true

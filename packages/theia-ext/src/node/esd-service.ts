@@ -1,0 +1,108 @@
+import { injectable } from "@theia/core/shared/inversify";
+import * as fs from "node:fs";
+import { parseModelProposal, proposalInstructions, PROPOSAL_PROMPT_VERSION,
+  type ProposalPhase, type StagedProposal } from "@esd-ai/core";
+import type { EsdService } from "../common/esd-service";
+
+@injectable()
+export class EsdServiceImpl implements EsdService {
+  private busy = false;
+  private id = 0;
+  private root(): string {
+    const value = process.env.ESD_WORKSPACE_ROOT;
+    if (!value) throw new Error("Set ESD_WORKSPACE_ROOT for the web workspace");
+    return fs.realpathSync(value);
+  }
+  async status(): Promise<{ workspace: string; model: string; configured: boolean }> {
+    const model = process.env.OPENAI_MODEL ?? "gpt-6-astra";
+    return { workspace: this.root(), model,
+      configured: Boolean(process.env.OPENAI_API_KEY) };
+  }
+  private openaiConfig(): { apiKey: string; model: string; endpoint: URL } {
+    const apiKey = process.env.OPENAI_API_KEY?.trim();
+    if (!apiKey) throw new Error("Configure OPENAI_API_KEY to generate proposals");
+    const model = process.env.OPENAI_MODEL?.trim() || "gpt-6-astra";
+    const endpoint = new URL(process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1");
+    if (endpoint.protocol !== "https:") throw new Error("OPENAI_BASE_URL must use HTTPS");
+    endpoint.pathname = endpoint.pathname.replace(/\/+$/, "");
+    return { apiKey, model, endpoint };
+  }
+  private async requestModel(config: { apiKey: string; model: string; endpoint: URL },
+    phase: ProposalPhase, request: unknown): Promise<{ text: string; model: string }> {
+    const response = await fetch(new URL("responses", `${config.endpoint.toString()}/`), {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(300000),
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.apiKey}` },
+      body: JSON.stringify({ model: config.model, store: false, input: [
+        { role: "system", content: proposalInstructions(phase) },
+        { role: "user", content: JSON.stringify(request) }
+      ] })
+    });
+    const raw = await response.json().catch(() => ({})) as {
+      model?: string; output_text?: string;
+      output?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
+    };
+    if (!response.ok) throw new Error(`OpenAI request failed (${response.status})`);
+    const text = raw.output_text ?? raw.output?.flatMap(item => item.content ?? [])
+      .filter(item => item.type === "output_text").map(item => item.text ?? "").join("") ?? "";
+    if (!text.trim()) throw new Error("OpenAI response did not contain proposal text");
+    return { text, model: raw.model ?? config.model };
+  }
+  private async rpc(method: string, params: unknown, id?: number): Promise<Record<string, unknown>> {
+    const endpoint = new URL(process.env.ESD_MCP_URL ?? "http://127.0.0.1:8090/mcp");
+    if (!['https:', 'http:'].includes(endpoint.protocol)) throw new Error("Invalid MCP URL");
+    const token = process.env.ESD_MCP_TOKEN_FILE ? fs.readFileSync(process.env.ESD_MCP_TOKEN_FILE, 'utf8').trim() : process.env.ESD_MCP_TOKEN;
+    if (!token) throw new Error("MCP authentication token is not configured");
+    const response = await fetch(endpoint, { method: 'POST', redirect: 'error',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream',
+        Authorization: 'Bearer '+token, 'MCP-Protocol-Version': '2024-11-05' },
+      body: JSON.stringify({ jsonrpc: '2.0', ...(id === undefined ? {} : { id }), method, params }),
+      signal: AbortSignal.timeout(360000) });
+    if (!response.ok) throw new Error(`MCP request failed (${response.status})`);
+    if (response.status === 202 || id === undefined) return {};
+    const data = await response.json() as Record<string, unknown>;
+    if (data.error) throw new Error('MCP protocol error: '+JSON.stringify(data.error));
+    return data;
+  }
+  private async tool(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+    await this.rpc('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'esd-theia', version: '0.1.0' } }, ++this.id);
+    await this.rpc('notifications/initialized', {});
+    const data = await this.rpc('tools/call', { name, arguments: { ...args, workspace: this.root() } }, ++this.id);
+    const result = data.result as { isError?: boolean; content?: Array<{ type: string; text?: string }> };
+    const text = result?.content?.filter(c => c.type === 'text').map(c => c.text ?? '').join('\n');
+    if (result?.isError || !text) throw new Error(text || 'Empty MCP response');
+    return JSON.parse(text) as Record<string, unknown>;
+  }
+  async gates(profile: 'M1' | 'M3'): Promise<Record<string, unknown>> {
+    if (!['M1','M3'].includes(profile)) throw new Error('Invalid milestone');
+    return this.tool('pipeline__run_gates', { profile, stop_on_failure: false });
+  }
+  async trace(): Promise<Record<string, unknown>> {
+    return this.tool('trace__gap_report', { rules: ['R1','R2','R3','R4'] });
+  }
+  async propose(phase: ProposalPhase, prompt: string): Promise<StagedProposal> {
+    if (!['code','unittest','swrq','swa','design'].includes(phase) || !prompt.trim() || prompt.length > 20000) throw new Error('Invalid proposal request');
+    if (this.busy) throw new Error('A proposal is already running for this workspace');
+    const config = this.openaiConfig();
+    this.busy = true;
+    try {
+      const context = await this.tool('pipeline__collect_context', { phase });
+      if (context.status !== 'pass') throw new Error(String(context.summary));
+      let feedback = '';
+      let staged: StagedProposal | undefined;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const generated = await this.requestModel(config, phase,
+          { request: prompt, context, gateFeedback: feedback });
+        const proposal = parseModelProposal(generated.text);
+        staged = await this.tool('pipeline__stage_changes', { phase, changes: proposal.changes, model: config.model,
+          model_version: generated.model, prompt_id: PROPOSAL_PROMPT_VERSION, expected_source_hash: context.sourceHash }) as unknown as StagedProposal;
+        if (!staged.id) throw new Error(staged.summary);
+        const verified = await this.tool('pipeline__verify_changes', { proposal_id: staged.id });
+        if (verified.status === 'pass') return verified as unknown as StagedProposal;
+        if (verified.status === 'error' || !verified.gates) throw new Error(String(verified.summary));
+        staged = verified as unknown as StagedProposal;
+        feedback = JSON.stringify({ previous: proposal, results: verified.gates });
+      }
+      return staged!;
+    } finally { this.busy = false; }
+  }
+}

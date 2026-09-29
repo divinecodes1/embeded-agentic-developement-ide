@@ -19,7 +19,7 @@ target_include_directories(it_SWA_004_packet_pipeline PRIVATE
 )
 
 target_link_libraries(it_SWA_004_packet_pipeline
-    PRIVATE sensor_logger_host
+    PRIVATE sensor_logger_host unity
 )
 
 target_compile_options(it_SWA_004_packet_pipeline PRIVATE
